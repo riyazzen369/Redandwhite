@@ -13,8 +13,9 @@ const esc = (s = '') => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 const tbc = (v, label = 'TBC') => (v && v !== 'TBC' ? esc(v) : `<span class="tbc">${label}</span>`);
 
 const NAV = [['index.html', 'Home'], ['portfolio.html', 'Portfolio'], ['about.html', 'About'], ['services.html', 'Services'], ['contact.html', 'Contact']];
-const ph = (p, label, w, h) =>
-  `<div class="ph" style="--h:${p.hue}" role="img" aria-label="Placeholder image: ${esc(label)}"><span>PHOTO NEEDED · ${w}×${h}</span><em>${esc(label)}</em></div>`;
+const ph = (p, label, w, h) => p.hero
+  ? `<div class="ph has-img" role="img" aria-label="${esc(label)}"><img src="{{P}}${p.hero}" alt="${esc(label)}" width="1024" height="1280" loading="lazy" decoding="async">${S.config.conceptImages ? '<span class="concept">Concept image</span>' : ''}</div>`
+  : `<div class="ph" style="--h:${p.hue}" role="img" aria-label="Placeholder image: ${esc(label)}"><span>PHOTO NEEDED · ${w}×${h}</span><em>${esc(label)}</em></div>`;
 
 function layout({ file, title, desc, body, depth = 0, lobby = false, extraScripts = [], jsonld = null }) {
   const p = '../'.repeat(depth);
@@ -75,7 +76,7 @@ ${extraScripts.map((s) => (s.startsWith('module:') ? `<script type="module" src=
 `;
   const out = path.join(root, file);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, html);
+  fs.writeFileSync(out, html.split('{{P}}').join(p));
   console.log('wrote', file);
 }
 
@@ -149,7 +150,7 @@ projects.forEach((x, i) => {
   <dl class="facts"><div><dt>Area</dt><dd>${tbc(x.area)}</dd></div><div><dt>Year</dt><dd>${tbc(x.year)}</dd></div><div><dt>Scope</dt><dd>${tbc(x.scope)}</dd></div><div><dt>Status</dt><dd>${tbc(x.status)}</dd></div></dl>
   <h2>The story</h2><p class="lede">${esc(x.story)}</p>
   ${x.renovation ? `<h2>Before &amp; after</h2><div class="ba" style="--pos:50%"><div class="ba-img after">${ph(x, 'After', 1080, 1350)}</div><div class="ba-img before">${ph({ hue: (x.hue + 180) % 360 }, 'Before', 1080, 1350)}</div><div class="ba-handle" aria-hidden="true"></div><input type="range" min="0" max="100" value="50" aria-label="Drag to reveal before and after"></div>` : ''}
-  <h2>Gallery</h2><div class="gallery">${[1, 2, 3, 4, 5, 6].map((n) => ph(x, `Photo ${n}`, 1080, 1920)).join('')}</div>
+  <h2>Gallery</h2><div class="gallery">${[1, 2, 3, 4, 5, 6].map((n) => ph({ hue: x.hue }, `Photo ${n}`, 1080, 1920)).join('')}</div>
   <h2>Materials</h2><ul class="materials">${x.materials.map((m) => `<li>${tbc(m, 'Material TBC')}</li>`).join('')}</ul>
   <a class="card next-card" href="${next.slug}.html"><div class="card-body"><p class="eyebrow">Next project</p><h2>${esc(next.name)}</h2></div></a>
   <p class="center"><a class="btn btn-primary" href="../contact.html#book">Book a consultation</a></p>

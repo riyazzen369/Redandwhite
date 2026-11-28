@@ -5,7 +5,7 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var tbc = function (v, l) { return v && v !== 'TBC' ? esc(v) : '<span class="tbc">' + (l || 'TBC') + '</span>'; };
-  var ph = function (p, label, w, h) { return '<div class="ph" style="--h:' + p.hue + '" role="img" aria-label="Placeholder image: ' + esc(label) + '"><span>PHOTO NEEDED · ' + w + '×' + h + '</span><em>' + esc(label) + '</em></div>'; };
+  var ph = function (p, label, w, h) { if (p.hero) return '<div class="ph has-img" role="img" aria-label="' + esc(label) + '"><img src="' + base + p.hero + '" alt="' + esc(label) + '" decoding="async">' + (S.config.conceptImages ? '<span class="concept">Concept image</span>' : '') + '</div>'; return '<div class="ph" style="--h:' + p.hue + '" role="img" aria-label="Placeholder image: ' + esc(label) + '"><span>PHOTO NEEDED · ' + w + '×' + h + '</span><em>' + esc(label) + '</em></div>'; };
   var find = function (slug) { return S.projects.filter(function (p) { return p.slug === slug; })[0]; };
 
   function scenesFor(p) {

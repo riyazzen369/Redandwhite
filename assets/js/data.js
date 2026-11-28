@@ -35,6 +35,7 @@ window.SITE = {
     languages: ["en"],
     // Brand red is TBC. Terracotta drives the lobby; --brand-red (CSS) is a stand-in.
     brandRed: "TBC",
+    conceptImages: true,            // true = project pictures are AI-made concept images (shows a "Concept image" tag). Set false once real photos replace the files in assets/img/projects/
     siteUrl: "",                    // set once a domain is chosen (used for canonical/SEO)
   },
 
@@ -60,27 +61,27 @@ window.SITE = {
      Pairing (commercial LEFT / homes RIGHT, one of each per stop) is ASSUMED.
      Place/area/year/scope/materials/story are all TBC. hue = placeholder colour only. */
   projects: [
-    { slug: "menswear-store-trichy", stop: 1, side: "L", type: "commercial", typeLabel: "Commercial · Retail",
+    { slug: "menswear-store-trichy", hero: "assets/img/projects/menswear-store-trichy-1.jpg", stop: 1, side: "L", type: "commercial", typeLabel: "Commercial · Retail",
       name: "Menswear Retail Store", floorName: "MENSWEAR", place: "Trichy", hue: 28,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: a two-sentence story about this store will go here once the studio supplies it.", renovation: false },
-    { slug: "villa-living-tv-unit", stop: 1, side: "R", type: "home", typeLabel: "Home · Renovation",
+    { slug: "villa-living-tv-unit", hero: "assets/img/projects/villa-living-tv-unit-1.jpg", stop: 1, side: "R", type: "home", typeLabel: "Home · Renovation",
       name: "Villa Renovation: Living Area & TV Unit", floorName: "VILLA LIVING", place: "Location TBC", hue: 22,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: renovation of a 32-year-old villa's living area and TV unit. Real story to come.", renovation: true },
-    { slug: "food-court", stop: 2, side: "L", type: "commercial", typeLabel: "Commercial · Hospitality",
+    { slug: "food-court", hero: "assets/img/projects/food-court-1.jpg", stop: 2, side: "L", type: "commercial", typeLabel: "Commercial · Hospitality",
       name: "Food Court", floorName: "FOOD COURT", place: "Location TBC", hue: 12,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: a two-sentence story about this food court will go here.", renovation: false },
-    { slug: "walk-in-wardrobe", stop: 2, side: "R", type: "home", typeLabel: "Home · Interior",
+    { slug: "walk-in-wardrobe", hero: "assets/img/projects/walk-in-wardrobe-1.jpg", stop: 2, side: "R", type: "home", typeLabel: "Home · Interior",
       name: "Master Walk-in Wardrobe", floorName: "WARDROBE", place: "Location TBC", hue: 34,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: a two-sentence story about this wardrobe will go here.", renovation: false },
-    { slug: "ice-cream-hub", stop: 3, side: "L", type: "commercial", typeLabel: "Commercial · Retail",
+    { slug: "ice-cream-hub", hero: "assets/img/projects/ice-cream-hub-1.jpg", stop: 3, side: "L", type: "commercial", typeLabel: "Commercial · Retail",
       name: "Ice-Cream Hub", floorName: "ICE-CREAM", place: "Location TBC", hue: 340,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: a two-sentence story about this ice-cream hub will go here.", renovation: false },
-    { slug: "olive-bedroom", stop: 3, side: "R", type: "home", typeLabel: "Home · Interior",
+    { slug: "olive-bedroom", hero: "assets/img/projects/olive-bedroom-1.jpg", stop: 3, side: "R", type: "home", typeLabel: "Home · Interior",
       name: "Daughter's Bedroom in Soft Olive", floorName: "OLIVE ROOM", place: "Location TBC", hue: 78,
       area: "TBC", year: "TBC", scope: "TBC", status: "TBC", materials: ["TBC", "TBC", "TBC"],
       story: "Placeholder: a two-sentence story about this bedroom will go here.", renovation: false },
