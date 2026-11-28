@@ -78,18 +78,28 @@ async function start() {
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: `
       uniform sampler2D uFar, uNear; uniform float uMix, uPatch, uGlow; varying vec2 vUv;
+      // sheer black stockings: recolour warm skin tones inside a leg rectangle, keep the light/shadow so legs stay 3D
+      float box(vec2 uv, vec4 r){ vec2 d = max(r.xy - uv, uv - r.zw); return 1.0 - smoothstep(0.0, 0.0035, max(d.x, d.y)); }
+      vec3 stock(vec3 c, float m){
+        float l = dot(c, vec3(0.299, 0.587, 0.114));
+        float skin = smoothstep(0.02, 0.09, c.r - c.b) * smoothstep(0.14, 0.24, l);
+        vec3 s = vec3(0.022, 0.019, 0.021) + vec3(0.30, 0.285, 0.29) * pow(l, 1.15);
+        return mix(c, s, m * skin);
+      }
       void main(){
         // paint over the baked counter/explore (bottom corners) and header (top) with neighbouring floor/ceiling
         float bot = step(vUv.y, 0.068) * (step(vUv.x, 0.115) + step(0.835, vUv.x));
         float top = step(0.925, vUv.y);
         vec2 uq = vUv + vec2(0.0, 0.06 * bot - 0.085 * top);
         vec4 a = texture2D(uFar, uq);
+        a.rgb = stock(a.rgb, box(vUv, vec4(0.4917, 0.4000, 0.5042, 0.4320)));
         // lift the guide out of the far plate (copy wall panelling from just above her) so she can "leave" as we walk on
         vec2 gc = vec2(0.4995, 0.4); vec2 gd = abs(vUv - gc) - vec2(0.034, 0.112);
         float m = 1.0 - smoothstep(0.0, 0.016, max(gd.x, gd.y));
         vec4 p = texture2D(uFar, vUv + vec2(0.0, 0.15));
         a = mix(a, p, m * uPatch);
         vec4 b = texture2D(uNear, uq);
+        b.rgb = stock(b.rgb, box(vUv, vec4(0.4802, 0.1400, 0.5188, 0.2281)));
         // the baked-in tagline differs between the two plates: never crossfade it
         float ui = step(vUv.x, 0.31) * step(0.68, vUv.y);
         vec3 c = mix(a.rgb, b.rgb, uMix * (1.0 - clamp(ui, 0.0, 1.0)));
@@ -100,6 +110,56 @@ async function start() {
   const scene = new THREE.Scene(); scene.add(new THREE.Mesh(geo, mat));
   const camera = new THREE.PerspectiveCamera(42, 1.5, 0.05, 30);
   lobby.classList.add('gl-on');
+
+  /* ---------- the guide's hat: black sinamay wide-brim hat with satin crown, bow loops and feathers ---------- */
+  function drawHat() {
+    const c = document.createElement('canvas'); c.width = 1000; c.height = 560; const g = c.getContext('2d');
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    g.translate(500, 330); g.rotate(-12 * Math.PI / 180);               // origin = centre of the brim, tilted like the reference
+    // soft shadow the brim throws on the forehead
+    g.save(); g.translate(0, 40); g.scale(1, 0.2);
+    let sh = g.createRadialGradient(0, 0, 0, 0, 0, 430); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = sh; g.beginPath(); g.arc(0, 0, 430, 0, 7); g.fill(); g.restore();
+    // brim: underside edge, then the woven top
+    g.fillStyle = '#030304'; g.beginPath(); g.ellipse(0, 10, 470, 105, 0, 0, 7); g.fill();
+    const lg = g.createLinearGradient(-470, -110, 470, 110); [[0, '#09090b'], [.45, '#141317'], [.78, '#2b2931'], [1, '#0d0c0f']].forEach(([o, col]) => lg.addColorStop(o, col));
+    g.fillStyle = lg; g.beginPath(); g.ellipse(0, 0, 470, 105, 0, 0, 7); g.fill();
+    g.save(); g.beginPath(); g.ellipse(0, 0, 468, 103, 0, 0, 7); g.clip();
+    for (let i = 4; i <= 72; i++) { const k = i / 72; g.strokeStyle = `rgba(170,160,185,${(0.03 + rnd() * 0.11).toFixed(3)})`; g.lineWidth = 0.7 + rnd() * 1.6; g.beginPath(); g.ellipse(0, 0, 470 * k, 105 * k, 0, 0, 7); g.stroke(); }
+    for (let i = 4; i <= 53; i++) { const k = i / 53; g.strokeStyle = `rgba(120,110,135,${(0.03 + rnd() * 0.08).toFixed(3)})`; g.lineWidth = 0.8 + rnd() * 1.2; g.beginPath(); g.ellipse(7, 3, 470 * k, 105 * k, 0, 0, 7); g.stroke(); }   // second weave, slightly offset: moire
+    for (let i = 0; i < 260; i++) { const a = rnd() * 6.283; g.strokeStyle = `rgba(150,140,165,${(0.03 + rnd() * 0.06).toFixed(3)})`; g.lineWidth = 0.8; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 480, Math.sin(a) * 110); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#040405'; g.lineWidth = 8; g.beginPath(); g.ellipse(0, 0, 468, 103, 0, 0, 7); g.stroke();
+    g.strokeStyle = 'rgba(205,195,218,.4)'; g.lineWidth = 2.4; g.beginPath(); g.ellipse(0, 0, 465, 100, 0, -1.5, -0.1); g.stroke();   // glint along the upper rim
+    // satin crown piece
+    g.save(); g.translate(80, -66); g.rotate(-0.22);
+    const cg = g.createLinearGradient(-150, -60, 150, 60); [[0, '#050506'], [.3, '#2c2b33'], [.62, '#0b0b0d'], [1, '#19181d']].forEach(([o, col]) => cg.addColorStop(o, col));
+    g.fillStyle = cg; g.beginPath(); g.ellipse(0, 0, 150, 66, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(210,200,222,.28)'; g.lineWidth = 2; g.beginPath(); g.ellipse(0, 0, 146, 62, 0, 3.5, 5.2); g.stroke(); g.restore();
+    // feather spikes + barbs
+    g.strokeStyle = '#060607'; g.lineCap = 'round';
+    [[-250, -95, -330, -250, -300, -150, 6], [-215, -110, -255, -265, -250, -170, 5], [-170, -118, -190, -235, -185, -165, 4]].forEach(([x0, y0, x1, y1, cx, cy, w]) => {
+      g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke();
+      g.lineWidth = 1.4; g.strokeStyle = 'rgba(120,110,130,.5)'; for (let t = 0.1; t < 1; t += 0.07) { const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 22 * (1 - t), y + 6); g.moveTo(x, y); g.lineTo(x + 14 * (1 - t), y - 8); g.stroke(); }
+      g.strokeStyle = '#060607';
+    });
+    // bow loops of woven sinamay
+    [[-32, 1.0], [8, 1.15], [46, 0.9], [-66, 0.8]].forEach(([deg, k]) => {
+      g.save(); g.translate(-185, -72); g.rotate(deg * Math.PI / 180); g.scale(k, k);
+      g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(60, -90, 200, -64, 165, 12); g.bezierCurveTo(142, 64, 40, 44, 0, 0);
+      g.fillStyle = 'rgba(7,7,9,.94)'; g.fill(); g.strokeStyle = 'rgba(165,155,180,.55)'; g.lineWidth = 3; g.stroke();
+      g.strokeStyle = 'rgba(150,140,165,.25)'; g.lineWidth = 1.3; for (let j = 1; j < 6; j++) { g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(60, -90 + j * 14, 200, -64 + j * 12, 165, 12); g.stroke(); }
+      g.restore();
+    });
+    // bow knot
+    g.save(); g.translate(-185, -72); g.rotate(-0.15); const kg = g.createLinearGradient(-30, -24, 30, 24); [[0, '#050506'], [.5, '#34323a'], [1, '#0b0b0d']].forEach(([o, col]) => kg.addColorStop(o, col));
+    g.fillStyle = kg; g.beginPath(); g.roundRect ? g.roundRect(-30, -24, 60, 48, 12) : g.rect(-30, -24, 60, 48); g.fill(); g.restore();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  const hat = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.56), new THREE.MeshBasicMaterial({ map: drawHat(), transparent: true, depthWrite: false }));
+  scene.add(hat);
+  const HAT = { far: { x: 956, y: 617.5, w: 48 }, near: { x: 965, y: 637, w: 178 } };   // brim centre + width in render pixels, for each plate
+  const lerp = (a, b, t) => a + (b - a) * t;
 
   /* ---------- state ---------- */
   const SAY = [
@@ -241,6 +301,10 @@ async function start() {
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     mat.uniforms.uMix.value = introMix * (1 - smooth(0.05, 0.45, pos));       // the guide is near you at the entrance, then leads ahead
     mat.uniforms.uPatch.value = smooth(2.1, 3.0, pos); mat.uniforms.uGlow.value = smooth(2.6, 3.35, pos) * 0.6;
+    // the hat rides on her head: it follows the far->near walk-in and leaves with her at the end of the hall
+    const hm = mat.uniforms.uMix.value, hz = GUIDE.z * 0.985, hw = lerp(HAT.far.w, HAT.near.w, hm), hx = lerp(HAT.far.x, HAT.near.x, hm), hy = lerp(HAT.far.y, HAT.near.y, hm) - 0.05 * hw;
+    hat.position.set((hx - VP.x) / F * hz, -(hy - VP.y) / F * hz, -hz); hat.scale.set(hw / F * hz, hw / F * hz, 1);
+    hat.material.opacity = 1 - mat.uniforms.uPatch.value; hat.visible = hat.material.opacity > 0.02;
     renderer.render(scene, camera); placeAnchors();
   }
 
