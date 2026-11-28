@@ -108,20 +108,23 @@ async function start() {
     back: { tex: mBack, aspect: 470 / 1500, hem: 0.326, split: 0.48 },
   };
   const maylaVert = `
-    uniform float uPhase, uW, uTime, uHem, uSplit; varying vec2 vUv;
+    uniform float uPhase, uW, uTime, uHem, uSplit, uDir; varying vec2 vUv;
     void main(){
-      vUv = uv; vec3 p = position; float v = uv.y, u = uv.x, s = sin(uPhase);
-      // hips swing side to side, shoulders counter-swing, a gentle bob that peaks mid-stride
-      p.x += s * 0.034 * uW * smoothstep(0.12, 0.40, v) * (1.0 - smoothstep(0.62, 0.90, v));
-      p.x -= s * 0.016 * uW * smoothstep(0.55, 0.92, v);
-      p.y += abs(s) * 0.006 * uW;
-      // legs: alternate lift + cross-step, strongest at the feet
+      vUv = uv; vec3 p = position; float v = uv.y, u = uv.x, s0 = sin(uPhase);
+      // body: hips push toward the standing leg, shoulders counter-swing, and the body rises mid-stance / dips when both feet are down
+      float hipsZone = smoothstep(0.12, 0.40, v) * (1.0 - smoothstep(0.62, 0.90, v));
+      p.x += s0 * 0.034 * uW * hipsZone;
+      p.x -= s0 * 0.016 * uW * smoothstep(0.55, 0.92, v);
+      p.y += (1.0 - abs(s0)) * 0.010 * uW * smoothstep(0.08, 0.34, v);
+      // legs, one step at a time: each leg swings forward/back (sin) and is lifted off the floor while it swings forward (cos > 0)
       float legZone = 1.0 - smoothstep(uHem - 0.06, uHem + 0.02, v);
-      float foot = pow(clamp(1.0 - v / uHem, 0.0, 1.0), 1.15);
+      float foot = pow(clamp(1.0 - v / uHem, 0.0, 1.0), 1.1);
       float right = smoothstep(uSplit - 0.05, uSplit + 0.05, u);
-      float lift = mix(max(0.0, sin(uPhase + 3.14159)), max(0.0, sin(uPhase)), right);
-      p.y += lift * 0.030 * uW * legZone * foot;
-      p.x += mix(sin(uPhase + 3.14159), sin(uPhase), right) * 0.020 * uW * legZone * foot;
+      float phL = mix(uPhase + 3.14159, uPhase, right);
+      float swing = sin(phL), lift = max(0.0, cos(phL));
+      p.y += lift * 0.058 * uW * legZone * foot;                    // the swinging foot rises ~10 cm
+      p.y += swing * uDir * 0.016 * uW * legZone * foot;            // the leading foot is farther away (walking off) or nearer (coming toward you)
+      p.x += swing * 0.016 * uW * legZone * foot;                   // cat-walk: the feet cross the centre line
       // the dress hem swings a beat after the hips
       p.x += sin(uPhase - 0.8) * 0.030 * uW * smoothstep(uHem - 0.04, uHem + 0.02, v) * (1.0 - smoothstep(uHem + 0.04, uHem + 0.18, v));
       // long hair and the ribbon flow; idle breathing when she stands
@@ -140,7 +143,7 @@ async function start() {
     }`;
   const mkMat = (refl) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: maylaVert, fragmentShader: maylaFrag,
-    uniforms: { uTex: { value: mFront }, uPhase: { value: 0 }, uW: { value: 0 }, uTime: { value: 0 }, uHem: { value: 0.326 }, uSplit: { value: 0.33 }, uRefl: { value: refl } },
+    uniforms: { uTex: { value: mFront }, uPhase: { value: 0 }, uW: { value: 0 }, uTime: { value: 0 }, uHem: { value: 0.326 }, uSplit: { value: 0.33 }, uDir: { value: 1 }, uRefl: { value: refl } },
   });
   const maylaMat = mkMat(0), reflMat = mkMat(1);
   const quad = new THREE.PlaneGeometry(1, 1, 22, 70);
@@ -151,7 +154,26 @@ async function start() {
   shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
   scene.add(shadow, reflection, mayla);
 
-  const M = { z: 4.45, side: 'front', fromSide: 'front', pivot: 1, phase: 0, w: 0, intro: { on: true, t0: 0, dur: 12000 }, lastZ: 4.45 };
+  // her tablet: a small glowing tablet that appears in front of her when she is about to show you something
+  const tabletTex = (() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 360; const g = c.getContext('2d');
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.fillStyle = '#17161a'; rr(4, 4, 504, 352, 34); g.fill();                              // bezel
+    g.strokeStyle = '#b9b4ad'; g.lineWidth = 4; rr(4, 4, 504, 352, 34); g.stroke();        // aluminium edge
+    const sg = g.createLinearGradient(0, 24, 0, 336); sg.addColorStop(0, '#fffaf0'); sg.addColorStop(1, '#f1e4cf');
+    g.fillStyle = sg; rr(26, 26, 460, 308, 14); g.fill();
+    g.fillStyle = '#8e1b24'; g.fillRect(26, 26, 460, 56);                                  // header bar
+    g.fillStyle = '#fff6e2'; g.font = '600 26px Arial'; g.fillText('THE RED AND WHITE', 46, 63);
+    [[46, 12], [188, 350], [330, 28]].forEach(([x, h]) => { const gr = g.createLinearGradient(x, 108, x + 128, 218); gr.addColorStop(0, `hsl(${h} 60% 82%)`); gr.addColorStop(1, `hsl(${h} 50% 62%)`); g.fillStyle = gr; rr(x, 108, 128, 110, 10); g.fill(); });
+    g.fillStyle = '#2b2926'; g.fillRect(46, 242, 300, 14); g.fillRect(46, 268, 200, 12);
+    g.fillStyle = '#ffd34d'; rr(46, 292, 190, 30, 15); g.fill();
+    return new THREE.CanvasTexture(c);
+  })();
+  const tablet = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.703), new THREE.MeshBasicMaterial({ map: tabletTex, transparent: true, depthWrite: false }));
+  tablet.renderOrder = 4; tablet.visible = false; scene.add(tablet);
+
+  const STRIDE = 0.24;                                           // ground covered per full walking cycle (two steps): a long, graceful catwalk stride
+  const M = { z: 4.45, side: 'front', fromSide: 'front', pivot: 1, phase: 0, w: 0, tablet: 0, lastZ: 4.45 };
   const setSide = (s) => { const v = VIEWS[s]; maylaMat.uniforms.uTex.value = v.tex; reflMat.uniforms.uTex.value = v.tex; [maylaMat, reflMat].forEach((m) => { m.uniforms.uHem.value = v.hem; m.uniforms.uSplit.value = v.split; }); };
   function faceSide(s) { if (s === M.side && M.pivot >= 1) return; if (s !== M.side) { M.fromSide = M.side; M.side = s; M.pivot = 0; } }
   function placeMayla(dt, time) {
@@ -160,22 +182,31 @@ async function start() {
     const shown = M.pivot < 0.5 ? M.fromSide : M.side; if (setSide._cur !== shown) { setSide(shown); setSide._cur = shown; }
     const v = VIEWS[shown], flipW = Math.max(0.12, Math.abs(Math.cos(M.pivot * Math.PI)));
     const wUnits = MAYLA_H * v.aspect * flipW;
-    // gait
-    const gaitRate = 2.1 * (0.4 + 0.6 * M.w);                      // slow, deliberate steps
-    if (M.w > 0.03) M.phase += dt * gaitRate;
-    [maylaMat, reflMat].forEach((m) => { m.uniforms.uPhase.value = M.phase; m.uniforms.uW.value = M.w * (M.pivot < 1 ? 0.3 : 1); m.uniforms.uTime.value = time; });
+    // gait: one full cycle (two steps) per STRIDE of ground covered, so her feet never slide; the step amplitude follows her speed
+    const dz = Math.abs(M.z - M.lastZ); M.lastZ = M.z;
+    if (dz > 1e-5) M.phase += dz / STRIDE * Math.PI * 2;
+    const spd = dt > 0 ? dz / dt : 0; M.w += (clamp(spd / 0.07, 0, 1) - M.w) * Math.min(1, dt * 5);
+    const dir = shown === 'back' ? 1 : -1;
+    [maylaMat, reflMat].forEach((m) => { m.uniforms.uPhase.value = M.phase; m.uniforms.uW.value = M.w * (M.pivot < 1 ? 0.3 : 1); m.uniforms.uTime.value = time; m.uniforms.uDir.value = dir; });
     const x = 0;
     mayla.scale.set(wUnits, MAYLA_H, 1); mayla.position.set(x, FLOORY + MAYLA_H / 2, -M.z);
     reflection.scale.set(wUnits, -MAYLA_H, 1); reflection.position.set(x, FLOORY - MAYLA_H / 2, -M.z);
     const sw = 0.075 + 0.02 * M.w; shadow.scale.set(sw, sw * 0.55, 1); shadow.position.set(x, FLOORY + 0.0006, -M.z);
+    // the tablet pops up in front of her (springy), only while she faces you
+    const tv = M.tablet > 0.01 && shown === 'front' && M.pivot >= 1; tablet.visible = tv;
+    if (tv) {
+      const t = M.tablet, c1 = 1.70158, k = 1 + (c1 + 1) * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2), tw = MAYLA_H * 0.26 * k;
+      tablet.scale.set(tw, tw, 1); tablet.rotation.x = -0.3;
+      tablet.position.set(0.004, FLOORY + MAYLA_H * 0.40 + Math.sin(time * 2.2) * 0.0012, -(M.z - 0.006));
+    }
   }
 
   /* ---------- state ---------- */
-  const SAY = [
-    'Welcome! I am Mayla, your guide. Walk with me down the hall, and tap any frame to step inside a project.',
-    'Here is our second pair. Tap a frame to look inside.',
-    'The last pair before the end of the hall. Tap one to explore.',
-    'That is the showroom! Book a consultation and let us design your space.',
+  const SAY = [                                      // short hints in the bottom bar (Mayla's spoken lines appear above her head)
+    'Scroll or press Auto-walk and I will walk with you.',
+    'Tap a frame to look inside a project.',
+    'Tap a frame to explore it.',
+    'You reached the end. Start your free project with us!',
   ];
   const NAMES = ['Entrance', 'Second pair', 'Third pair', 'The end of the hall'];
   const idxOf = (z) => (z < 0.65 ? 0 : z < 1.8 ? 1 : z < 2.65 ? 2 : 3);
@@ -250,7 +281,7 @@ async function start() {
     endcta.classList.toggle('off', i !== 3); endcta.setAttribute('aria-hidden', i !== 3);
     lobby.classList.toggle('at-end', i === 3);
     intro.classList.toggle('off', i !== 0);
-    say.textContent = SAY[i]; if (window.WalkPlayer && window.WalkPlayer.speak) window.WalkPlayer.speak(SAY[i]);
+    say.textContent = SAY[i];
     try { history.replaceState(null, '', i ? '#stop=' + (i + 1) : location.pathname + location.search); } catch (e) {}
   }
   function markUsed() {
@@ -261,9 +292,81 @@ async function start() {
   function setAuto(on) {
     auto = on && !reduce; play.setAttribute('aria-pressed', auto);
     play.textContent = auto ? '❚❚ Pause' : (target >= ZMAX - 0.01 ? '↺ Walk again' : '▶ Auto-walk');
-    if (auto) { fling = 0; markUsed(); M.intro.on = false; wake(); }
+    if (!auto) review.on = false;
+    if (auto) { fling = 0; markUsed(); endIntro(); wake(); }
   }
   const walkTo = (z) => { target = clamp(z, 0, ZMAX); wake(); };
+
+  /* ---------- the opening: glass doors open, Mayla walks in, welcomes you, shows her tablet and asks what you would like ---------- */
+  const msay = $('msay'), pop = $('pop'), popReview = $('pop-review'), popLook = $('pop-look'), popQ = $('pop-q');
+  const escH = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const nm = (slug) => `<span class="mname">${escH(bySlug[slug].name)}</span>`;
+  const plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, 'and').replace(/&nbsp;/g, ' ');
+  let sayUntil = 0, sayOn = false, popPos = 0;
+  function sayNow(html, ms) {
+    msay.innerHTML = html; msay.classList.add('on'); sayOn = true; sayUntil = ms ? performance.now() + ms : 0;
+    if (window.WalkPlayer && window.WalkPlayer.speak) window.WalkPlayer.speak(plain(html));
+    wake();
+  }
+  function sayHide() { sayOn = false; msay.classList.remove('on'); }
+  const seq = { phase: 'doors', t0: 0 };         // doors -> walkin -> welcome -> tablet -> pop -> free
+  const review = { on: false, pauseUntil: 0 };
+  function showPop(mode) {
+    popQ.innerHTML = mode === 'end'
+      ? 'That is our showroom! Would you like to <span class="hl">walk it again</span>, or <span class="hl2">build your own free project</span> with us?'
+      : 'Would you like to <span class="hl">review our artistic interior designs</span>, or <span class="hl2">build your own free project</span> with us?';
+    popReview.textContent = mode === 'end' ? '↺ Walk with me again' : '▶ Review the designs with me';
+    pop.dataset.mode = mode; popPos = pos; pop.hidden = false; void pop.offsetWidth; pop.classList.add('on');
+    sayHide(); intro.classList.add('off'); wake();
+  }
+  function hidePop() { pop.classList.remove('on'); setTimeout(() => { if (!pop.classList.contains('on')) pop.hidden = true; }, 350); }
+  function endIntro() {                          // any movement by you ends the opening; Mayla then simply walks along with you
+    if (seq.phase === 'free') return;
+    seq.phase = 'free'; hidePop(); sayHide(); intro.classList.add('off');
+    const gd0 = $('glassdoor'); if (gd0) gd0.remove();
+  }
+  function seqStep(now, dt) {
+    switch (seq.phase) {
+      case 'doors': M.z = 4.45; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
+      case 'walkin':
+        faceSide('front'); M.z = Math.max(1.15, M.z - 0.19 * dt);
+        if (M.z <= 1.15 + 1e-6) { M.z = 1.15; seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
+        break;
+      case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
+      case 'tablet': M.tablet = clamp((now - seq.t0) / 1100, 0, 1); if (now - seq.t0 > 1900) { seq.phase = 'pop'; showPop('start'); } break;
+      case 'pop': M.tablet = 1; break;
+    }
+  }
+  // what Mayla says about the projects as you walk past them (names come from data.js)
+  const TALK = [
+    { at: 0.3, hold: 5400, done: false, html: () => `On the left, our ${nm('menswear-store-trichy')} in Trichy. On the right, the ${nm('villa-living-tv-unit')}.` },
+    { at: 1.35, hold: 4800, done: false, html: () => `Next, the ${nm('food-court')}, and a ${nm('walk-in-wardrobe')}.` },
+    { at: 2.25, hold: 4800, done: false, html: () => `Then the ${nm('ice-cream-hub')}, and a ${nm('olive-bedroom')}.` },
+  ];
+  let endTalked = false;
+  function talkStep(now) {
+    if (seq.phase !== 'free') return;
+    for (const c of TALK) {
+      if (pos >= c.at && !c.done) { c.done = true; sayNow(c.html(), c.hold); if (review.on) review.pauseUntil = now + c.hold; }
+      else if (pos < c.at - 0.25) c.done = false;
+    }
+    if (pos >= ZMAX - 0.04 && !endTalked) {
+      endTalked = true; sayNow('That is the showroom! Tap any frame to step inside a project.', 4200);
+      if (review.on) { review.on = false; setAuto(false); }
+      setTimeout(() => { if (pos >= ZMAX - 0.2 && seq.phase === 'free') showPop('end'); }, 4500);
+    }
+    if (pos < ZMAX - 0.6) endTalked = false;
+    if (!pop.hidden && Math.abs(pos - popPos) > 0.2) hidePop();            // walking on closes the pop-up
+  }
+  function startReview() {                       // "review the designs with me": a slow walk to the end, talking about each project
+    const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
+    TALK.forEach((c) => { c.done = false; }); endTalked = false;
+    if (wasEnd || pos > 0.05) { pos = 0; target = 0; M.z = 1.15; }
+    review.on = true; review.pauseUntil = performance.now() + 2800;
+    sayNow('Wonderful! Walk with me. I will tell you about each project.', 2600); setAuto(true);
+  }
+  popReview.addEventListener('click', startReview);
+  popLook.addEventListener('click', () => { hidePop(); endIntro(); sayNow('Of course. Walk any time and I will walk with you.', 2800); });
 
   /* ---------- the frame loop ---------- */
   const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), eu = new THREE.Euler(), zee = new THREE.Vector3(0, 0, 1), dir = new THREE.Vector3();
@@ -278,8 +381,9 @@ async function start() {
       const p = clamp((now - t.t0) / t.dur, 0, 1); t.set(t.from + (t.to - t.from) * ease(p)); if (p < 1) { busy = true; return true; } return false;
     });
 
-    if (keyDir) { target += keyDir * 0.8 * dt; auto && setAuto(false); markUsed(); M.intro.on = false; busy = true; }
-    if (auto) { target += 0.33 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }
+    const nowMs = performance.now();
+    if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); busy = true; }
+    if (auto) { if (nowMs >= review.pauseUntil) target += 0.17 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Mayla talks about a project
     if (Math.abs(fling) > 0.01) { target += fling * dt; fling *= Math.pow(0.05, dt); busy = true; } else fling = 0;
     target = clamp(target, 0, ZMAX);
 
@@ -287,22 +391,16 @@ async function start() {
     pos += (target - pos) * k; if (Math.abs(target - pos) < 0.0004) pos = target; else busy = true;
     speed += (clamp((pos - prev) / dt, -2, 2) - speed) * Math.min(1, dt * 8);
 
-    // MAYLA: walks in from the far end, then leads the way ahead of the camera, and turns to face you at the end of the hall
-    const nowMs = performance.now();
-    if (M.intro.on) {
-      if (!M.intro.t0) M.intro.t0 = nowMs + 900;
-      const p = clamp((nowMs - M.intro.t0) / M.intro.dur, 0, 1);
-      M.z = lerp(4.45, 1.7, reduce ? 1 : ease(p)); M.w = p > 0 && p < 1 ? 1 : 0; faceSide('front');
-      if (p >= 1) M.intro.on = false;
-      busy = true;
-    } else {
-      const zT = clamp(pos + 1.7, 1.7, 4.55), prevZ = M.z;
+    // MAYLA: the opening (doors, walk-in, welcome, tablet, pop-up), then she walks ahead of the camera along the whole hall and turns to face you at the end
+    if (seq.phase !== 'free') seqStep(nowMs, dt);
+    else {
+      const zT = clamp(pos + 1.7, 1.7, 4.55);
       M.z += (zT - M.z) * (1 - Math.exp(-dt * 1.6));
-      const sp = Math.abs(M.z - prevZ) / dt, wT = clamp(sp * 5.5, 0, 1);
-      M.w += (wT - M.w) * Math.min(1, dt * 4);
       faceSide(pos < 0.12 || pos > ZMAX - 0.12 ? 'front' : 'back');
-      if (Math.abs(zT - M.z) > 0.002 || M.w > 0.03) busy = true;
+      M.tablet += (0 - M.tablet) * Math.min(1, dt * 4);
     }
+    talkStep(nowMs);
+    if (sayOn && sayUntil && nowMs > sayUntil) sayHide();
     placeMayla(dt, clock); busy = true;
 
     // look around + parallax (smoothed)
@@ -327,7 +425,17 @@ async function start() {
     camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     mat.uniforms.uGlow.value = smooth(2.2, 3.0, pos) * 0.6;
-    renderer.render(scene, camera); placeAnchors();
+    renderer.render(scene, camera); placeAnchors(); placeSay();
+  }
+  // Mayla's speech bubble follows her head on screen
+  function placeSay() {
+    if (!sayOn) return;
+    v3.set(0, FLOORY + MAYLA_H * 1.04, -M.z); v3.applyMatrix4(camera.matrixWorldInverse);
+    if (v3.z > -0.1) { msay.style.visibility = 'hidden'; return; }
+    v3.applyMatrix4(camera.projectionMatrix);
+    const bw = msay.offsetWidth || 240, bh = msay.offsetHeight || 80, topBar = 84;
+    const sx = clamp((v3.x + 1) / 2 * W_, bw / 2 + 10, W_ - bw / 2 - 10), sy = clamp((1 - v3.y) / 2 * H_ - 12, topBar + bh, H_ - 40);
+    msay.style.visibility = 'visible'; msay.style.left = sx.toFixed(0) + 'px'; msay.style.top = sy.toFixed(0) + 'px';
   }
 
   /* ---------- input: continuous walking ---------- */
@@ -345,7 +453,7 @@ async function start() {
     const dx = e.clientX - sx, dy = e.clientY - sy; moved = Math.max(moved, Math.abs(dx), Math.abs(dy));
     if (!axis && moved > 10) axis = Math.abs(dy) >= Math.abs(dx) * 0.8 ? 'y' : 'x';
     if (axis === 'y') {
-      target = clamp(sTarget - dy / H_ * REACH, 0, ZMAX); M.intro.on = false;
+      target = clamp(sTarget - dy / H_ * REACH, 0, ZMAX); endIntro();
       const t = performance.now(); if (t - lt > 16) { vy = vy * .6 + ((e.clientY - ly) / (t - lt)) * .4; ly = e.clientY; lt = t; }
       markUsed(); wake();
     } else if (axis === 'x') { const m = maxYaw(); dragYaw = clamp(sYaw + dx / W_ * (m * 2.2), -m, m); wake(); }
@@ -359,7 +467,7 @@ async function start() {
 
   lobby.addEventListener('wheel', (e) => {
     if (locked()) return;
-    const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1); auto && setAuto(false); fling = 0; M.intro.on = false;
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1); auto && setAuto(false); fling = 0; endIntro();
     target = clamp(target + d * 0.00115, 0, ZMAX); markUsed(); wake();
   }, { passive: true });
 
@@ -375,10 +483,15 @@ async function start() {
   });
   document.addEventListener('keyup', (e) => { if (KEYS[e.key]) { keyDir = 0; } });
 
-  range.addEventListener('input', () => { scrubbing = true; auto && setAuto(false); fling = 0; M.intro.on = false; walkTo(range.value / 1000 * ZMAX); markUsed(); });
+  range.addEventListener('input', () => { scrubbing = true; auto && setAuto(false); fling = 0; endIntro(); walkTo(range.value / 1000 * ZMAX); markUsed(); });
   const endScrub = () => { scrubbing = false; };
   range.addEventListener('change', endScrub); range.addEventListener('pointerup', endScrub); range.addEventListener('blur', endScrub);
-  play.addEventListener('click', () => { if (!auto && target >= ZMAX - 0.01) walkTo(0); setAuto(!auto); });
+  // Auto-walk / Walk again = the slow review walk: Mayla leads, talks about each project, and the camera pauses while she speaks
+  play.addEventListener('click', () => {
+    if (auto) { review.on = false; setAuto(false); return; }
+    if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { pos = 0; target = 0; M.z = 1.15; TALK.forEach((c) => { c.done = false; }); endTalked = false; }
+    endIntro(); review.on = true; review.pauseUntil = performance.now() + 600; setAuto(true);
+  });
 
   /* ---------- gyroscope: turn your phone to look left and right ---------- */
   const hasSensor = 'DeviceOrientationEvent' in window;
@@ -418,7 +531,7 @@ async function start() {
     if (!needsAsk && window.isSecureContext && (coarse || forceGyro)) setGyro(true);   // Android: no prompt needed, start right away
   }
 
-  if (vbtn && window.WalkPlayer) vbtn.addEventListener('click', () => { const on = !window.WalkPlayer.isVoice(); window.WalkPlayer.setVoice(on); vbtn.setAttribute('aria-pressed', on); if (on) window.WalkPlayer.speak(SAY[Math.max(0, cur)]); });
+  if (vbtn && window.WalkPlayer) vbtn.addEventListener('click', () => { const on = !window.WalkPlayer.isVoice(); window.WalkPlayer.setVoice(on); vbtn.setAttribute('aria-pressed', on); if (on) window.WalkPlayer.speak(sayOn ? plain(msay.innerHTML) : SAY[Math.max(0, cur)]); });
   else if (vbtn) vbtn.remove();
 
   /* ---------- opening a project keeps your place in the hall ---------- */
@@ -435,9 +548,10 @@ async function start() {
   });
 
   /* ---------- start: Mayla walks in ---------- */
-  function playWalk() {
-    M.intro.on = true; M.intro.t0 = 0; M.z = 4.45; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0;
-    const el = intro; el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
+    seq.phase = 'walkin'; M.z = 4.45; M.lastZ = 4.45; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
+    hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
+    const el = intro; el.classList.remove('off'); el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     wake();
   }
   // once the tagline has faded in, hand its opacity to CSS so it can fade out again as we walk away
@@ -448,9 +562,19 @@ async function start() {
   const m0 = /stop=(\d)/.exec(location.hash);
   const start0 = m0 ? [0, 0, 1.3, 2.3, ZMAX][clamp(+m0[1], 1, 4)] : 0;    // #stop=1..4 comes from "Back to the lobby" in a walkthrough
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
-  if (start0) { M.intro.on = false; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
-  setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
+  if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
+  M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
+  // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
+  const gd = $('glassdoor');
+  if (start0 || reduce) {
+    if (gd) gd.remove();
+    if (!start0) { seq.phase = 'pop'; M.z = 1.15; M.lastZ = 1.15; M.tablet = 1; showPop('start'); }
+  } else {
+    seq.phase = 'doors'; seq.t0 = performance.now() + 2700;
+    setTimeout(() => { if (gd) gd.classList.add('open'); }, 900);
+    setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 3200);
+  }
   wake();
-  window.RWLobby = { walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M };   // handy for debugging
+  window.RWLobby = { walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
 }
