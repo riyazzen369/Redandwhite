@@ -8,6 +8,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const ctx = { window: {} };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/js/data.js'), 'utf8'), ctx);
 const S = ctx.window.SITE;
+const V = Date.now().toString(36);   // cache-buster so browsers pick up new CSS/JS after a rebuild
 const esc = (s = '') => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tbc = (v, label = 'TBC') => (v && v !== 'TBC' ? esc(v) : `<span class="tbc">${label}</span>`);
 
@@ -30,7 +31,7 @@ function layout({ file, title, desc, body, depth = 0, lobby = false, extraScript
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="${p}assets/css/style.css">
+<link rel="stylesheet" href="${p}assets/css/style.css?v=${V}">
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script>` : ''}
 </head>
 <body class="${lobby ? 'is-lobby' : 'is-page'}">
@@ -66,9 +67,9 @@ ${lobby ? '' : `<a class="fab-book btn btn-primary" href="${p}contact.html#book"
 </footer>`}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>window.SITE_BASE=${JSON.stringify(p)};</script>
-<script src="${p}assets/js/data.js"></script>
-<script src="${p}assets/js/app.js"></script>
-${extraScripts.map((s) => `<script src="${p}assets/js/${s}"></script>`).join('\n')}
+<script src="${p}assets/js/data.js?v=${V}"></script>
+<script src="${p}assets/js/app.js?v=${V}"></script>
+${extraScripts.map((s) => (s.startsWith('module:') ? `<script type="module" src="${p}assets/js/${s.slice(7)}?v=${V}"></script>` : `<script src="${p}assets/js/${s}?v=${V}"></script>`)).join('\n')}
 </body>
 </html>
 `;
@@ -88,7 +89,7 @@ if (S.studio.email) org.email = S.studio.email;
 layout({
   file: 'index.html', title: S.studio.name, lobby: true,
   desc: `${S.studio.introTitle}. ${S.studio.introSub}. Walk the studio's lobby and step into six interiors.`,
-  jsonld: org, extraScripts: ['player.js', 'lobby.js'],
+  jsonld: org, extraScripts: ['player.js', 'module:lobby3d.js'],
   body: `<section class="lobby" id="lobby" aria-label="Interactive showroom">
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
@@ -98,7 +99,15 @@ layout({
       <a class="explore-hit" href="portfolio.html" aria-label="Explore the gallery"></a>
     </div>
   </div>
+  <div id="hots3d" class="hots3d"></div>
   <div class="vignette"></div>
+  <div class="endcta off" id="endcta" aria-hidden="true"><p>${esc(S.studio.tagline)}</p><a class="btn btn-primary" href="contact.html#book">Book a consultation</a></div>
+  <div class="hud" id="hud">
+    <div class="guide lobby-guide"><div class="guide-av" role="img" aria-label="Your sales guide"></div><div class="guide-bub"><b>${esc(S.studio.guideName || 'Your guide')}</b><span id="lobby-say"></span></div><button class="guide-voice" id="lobby-voice" type="button" aria-pressed="false" aria-label="Toggle guide voice" title="Guide voice">🔊</button></div>
+    <div class="dots" id="dots" role="group" aria-label="Walk to a stop"></div>
+    <p class="stoplabel" id="stoplabel" aria-live="polite">Entrance</p>
+    <button class="hint" id="hint" type="button">Swipe up to walk on <span aria-hidden="true">↑</span></button>
+  </div>
   <div class="intro" id="intro"><p class="k">${esc(S.studio.introTitle)}</p><span class="rule"></span><h1>${esc(S.studio.introSub)}</h1><span class="rule"></span><p>${S.studio.introLines.map(esc).join('<br>')}</p></div>
   <p class="panhint" id="panhint" aria-hidden="true">Drag to look around</p>
   <div class="stoplist" id="stoplist">${sortedForLobby.map((x) => `<a href="projects/${x.slug}.html" data-slug="${x.slug}">${esc(x.name)}</a>`).join('')}</div>

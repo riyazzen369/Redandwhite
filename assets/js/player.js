@@ -174,5 +174,5 @@
     el.querySelector('.pl-close').focus();
   }
 
-  window.WalkPlayer = { open: open };
+  window.WalkPlayer = { open: open, speak: speak, setVoice: function (v) { voiceOn = !!v; if (!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel(); }, isVoice: function () { return voiceOn; } };
 })();
