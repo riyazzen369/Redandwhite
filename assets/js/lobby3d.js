@@ -12,6 +12,7 @@
    easing and inertia. Looking around: drag sideways, arrow left/right, mouse parallax and, on phones, the gyroscope
    (DeviceOrientation; iOS asks permission through the "Tilt to look" button). If WebGL or this module fails, lobby.js takes over. */
 import * as THREE from '../vendor/three.module.min.js';
+import { buildHall } from './hall3d.js?v=2';
 
 const S = window.SITE, base = window.SITE_BASE || '';
 const $ = (id) => document.getElementById(id);
@@ -97,9 +98,13 @@ async function start() {
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
-  const scene = new THREE.Scene(); scene.add(new THREE.Mesh(geo, mat));
+  const scene = new THREE.Scene(); const plateMesh = new THREE.Mesh(geo, mat); scene.add(plateMesh);
   const camera = new THREE.PerspectiveCamera(20, 2.36, 0.05, 30);
   lobby.classList.add('gl-on');
+  // the hall as real 3D geometry (hall3d.js). If it cannot be built, the lifted render above is used instead (add ?flat=1 to force it).
+  let hall = null;
+  if (!/[?&]flat=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
+  if (hall) { plateMesh.visible = false; scene.add(hall.group); scene.fog = new THREE.FogExp2(0xe6d8c6, 0.075); renderer.setClearColor(0xe6d8c6); lobby.classList.add('real3d'); }
 
   /* ---------- MAYLA: the guide, animated in 3D space ---------- */
   const MAYLA_H = 0.19;                                           // 1.7 m person in a hall that is 1 unit (~10 m) wide
@@ -215,6 +220,7 @@ async function start() {
   let pos = -0.45, target = 0, fling = 0, auto = false, keyDir = 0;     // continuous walk along the hall
   let dragYaw = 0, gyroYaw = 0, gyroYawT = 0, gyroPitch = 0, gyroPitchT = 0, gyroOn = false;
   let parX = 0, parY = 0, tgtX = 0, tgtY = 0, speed = 0;
+  let qAvg = 0.016, qN = 0;
   let W_ = 0, H_ = 0, moved = 0, cur = -1, running = false, last = 0, scrubbing = false, tweens = [], clock = 0;
 
   const tween = (get, set, to, dur, delay = 0) => {
@@ -227,12 +233,12 @@ async function start() {
   const HFOV = 2 * Math.atan((W / 2) / F), VFOV = 2 * Math.atan((H / 2) / F), IMG_ASPECT = W / H;
   function resize() {
     W_ = lobby.clientWidth; H_ = lobby.clientHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.75 : 2)); renderer.setSize(W_, H_, false);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.75 : 2)); renderer.setSize(W_, H_, false); if (hall) hall.mirror.size(renderer.domElement.width, renderer.domElement.height);
     const a = W_ / H_; camera.aspect = a; lobby.classList.toggle('portrait', a < 1.05);
     // ultra-wide render: fit the width on wide screens, the height on mid screens, and in portrait show ~26 degrees of the hall (cream above and below)
     // portrait: the hall band fills ~62% of the screen height (the centre aisle, end wall and Mayla), project chips replace the off-screen side frames
     const fv = a >= IMG_ASPECT ? 2 * Math.atan(Math.tan(HFOV / 2) / a) : a >= 1 ? VFOV : 2 * Math.atan(Math.tan(VFOV / 2) / 0.62);
-    camera.userData.baseFov = fv * 180 / Math.PI;
+    camera.userData.baseFov = fv * 180 / Math.PI * (hall ? 1.12 : 1);
     camera.updateProjectionMatrix(); wake();
   }
   window.addEventListener('resize', resize);
@@ -247,7 +253,7 @@ async function start() {
     const p = bySlug[f.slug], a = document.createElement('a');
     a.className = 'hot'; a.href = base + 'projects/' + p.slug + '.html'; a.dataset.slug = p.slug;
     a.dataset.label = p.name + ' · ' + p.typeLabel; a.setAttribute('aria-label', p.name + ', ' + p.typeLabel);
-    hotsEl.appendChild(a); return { el: a, px: f.px, pair: f.pair };
+    hotsEl.appendChild(a); return { el: a, px: f.px, pair: f.pair, frame: hall ? hall.frames.find((q) => q.slug === f.slug) : null };
   });
 
   const v3 = new THREE.Vector3();
@@ -262,10 +268,20 @@ async function start() {
     });
     return ok ? [x0, y0, x1, y1] : null;
   }
+  function projectFrame(f) {                       // screen rectangle of a real 3D frame (its four front corners)
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const w of f.world()) {
+      v3.copy(w).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -0.12) return null;
+      v3.applyMatrix4(camera.projectionMatrix); const sx = (v3.x + 1) / 2 * W_, sy = (1 - v3.y) / 2 * H_;
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+    return [x0, y0, x1, y1];
+  }
   function placeAnchors() {
     const pair = cur > -1 && cur < 3 ? cur : -2;
     anchors.forEach((a) => {
-      const b = projectBox(a.px), el = a.el;
+      const b = a.frame ? projectFrame(a.frame) : projectBox(a.px), el = a.el;
+      if (a.frame) a.pair = a.frame.pair;
       const vis = b && b[2] > 0 && b[0] < W_ && b[3] > 0 && b[1] < H_ && (b[2] - b[0]) < W_ * 2.2;
       el.style.display = vis ? 'block' : 'none'; if (!vis) return;
       el.style.left = b[0] + 'px'; el.style.top = b[1] + 'px'; el.style.width = (b[2] - b[0]) + 'px'; el.style.height = (b[3] - b[1]) + 'px';
@@ -384,6 +400,7 @@ async function start() {
   function frame(now) {
     if (document.body.classList.contains('player-open')) { running = false; return; }
     const dt = clamp((now - last) / 1000 || 0.016, 0.001, 0.05); last = now; clock += dt;
+    if (hall && hall.mirror.on) { qAvg += (dt - qAvg) * 0.04; if (++qN > 150 && qAvg > 0.034) { hall.mirror.on = false; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); renderer.setSize(W_, H_, false); } }
     let busy = false;
 
     tweens = tweens.filter((t) => {
@@ -433,10 +450,11 @@ async function start() {
     const m = maxYaw(), yaw = clamp(dragYaw + gyroYaw, -m, m);
     const sway = reduce ? 0 : Math.sin(pos * 13) * 0.006 * clamp(Math.abs(speed) * 2, 0, 1);
     camera.fov = (camera.userData.baseFov || 20) * (1 - cine * 0.06) + (reduce ? 0 : clamp(Math.abs(speed), 0, 1.2) * 0.9);
-    camera.position.set(parX * (gyroOn ? 0.14 : 0.05), parY * 0.03 + sway, -pos);
-    camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
+    camera.position.set(parX * (gyroOn ? 0.14 : hall ? 0.085 : 0.05), parY * (hall ? 0.05 : 0.03) + sway, -pos);
+    camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12) - (hall && W_ < H_ ? 0.075 : 0), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     mat.uniforms.uGlow.value = smooth(2.2, 3.0, pos) * 0.6;
+    if (hall) { hall.update(clock, camera); hall.mirror.render(renderer, scene, camera); reflection.visible = false; }
     renderer.render(scene, camera); placeAnchors(); placeSay();
   }
   // Mayla's speech bubble follows her head on screen
