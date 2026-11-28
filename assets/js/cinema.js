@@ -39,7 +39,7 @@
   var mode = 'wait', autoplay = true, t = 0, wantT = null, lastInput = 0, soundOn = false, capIdx = -1, endTimer = 0, dead = false;
 
   function lob() { return window.RWLobby; }
-  function setPhase() { if (mode === 'out') return; var L = lob(); if (L && L.seq && L.seq.phase !== 'cine' && !dead) L.seq.phase = 'cine'; }
+  function setPhase() { var L = lob(); if (L && L.seq && L.seq.phase !== 'cine' && !dead) L.seq.phase = 'cine'; }
   function setMode(m) { mode = m; root.dataset.mode = m; }
   function fail() {                                      // no film: let the 3D opening (doors, Mayla, tablet) run instead
     if (dead) return; dead = true; RW.active = false; root.remove(); document.body.classList.remove('has-cine');
@@ -74,8 +74,8 @@
     setTimeout(function () { root.hidden = true; root.classList.remove('out'); document.body.classList.remove('has-cine'); }, 1000);
   }
   function reopen() {                                    // "Replay welcome walk"
-    root.hidden = false; root.classList.remove('out'); document.body.classList.add('has-cine'); closePop(); setMode('intro'); setPhase();
-    v.currentTime = 0; t = 0; capIdx = -1; autoplay = true; v.muted = !soundOn; play();
+    root.hidden = false; document.body.classList.add('has-cine'); closePop(); setPhase(); var L = lob(); if (L && L.seq) L.seq.phase = 'cine';
+    v.currentTime = 0; t = 0; capIdx = -1; setMode('intro'); autoplay = true; v.muted = !soundOn; play();
   }
 
   // the pop-up buttons are Mayla's tablet: intercept them before the 3D version reacts
