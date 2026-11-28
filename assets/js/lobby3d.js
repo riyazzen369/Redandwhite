@@ -60,7 +60,7 @@ async function start() {
   renderer.setClearColor(0x120507);
   const loader = new THREE.TextureLoader();
   const load = (u) => new Promise((res, rej) => loader.load(u, res, undefined, rej));
-  const [far, near] = await Promise.all([load(base + 'assets/img/lobby-far.jpg'), load(base + 'assets/img/lobby-near.jpg')]);
+  const [far, near] = await Promise.all([load(base + 'assets/img/lobby-far.jpg?v=2'), load(base + 'assets/img/lobby-near.jpg?v=2')]);
   [far, near].forEach((t) => { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); });
 
   const NX = 192, NY = 128, pos3 = new Float32Array((NX + 1) * (NY + 1) * 3), uvs = new Float32Array((NX + 1) * (NY + 1) * 2), idx = [];

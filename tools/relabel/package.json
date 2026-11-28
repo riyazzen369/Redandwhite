@@ -1,0 +1,6 @@
+﻿{
+  "name": "relabel-render",
+  "private": true,
+  "description": "Re-labels the showroom render: edit LABELS in generate.js, run `npm install && node generate.js`, then copy out/*.jpg to assets/img/.",
+  "dependencies": { "sharp": "^0.35.5" }
+}

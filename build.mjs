@@ -93,8 +93,8 @@ layout({
   body: `<section class="lobby" id="lobby" aria-label="Interactive showroom">
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
-      <img class="far" src="assets/img/lobby-far.jpg" width="1920" height="1280" alt="A crimson showroom hall with six large framed project screens and a sales guide in a red dress walking towards you">
-      <img class="near" src="assets/img/lobby-near.jpg" width="1920" height="1280" alt="" aria-hidden="true">
+      <img class="far" src="assets/img/lobby-far.jpg?v=2" width="1920" height="1280" alt="A crimson showroom hall with six large framed project screens and a sales guide in a red dress walking towards you">
+      <img class="near" src="assets/img/lobby-near.jpg?v=2" width="1920" height="1280" alt="" aria-hidden="true">
       <div id="hots"></div>
       <a class="explore-hit" href="portfolio.html" aria-label="Explore the gallery"></a>
     </div>

@@ -231,7 +231,7 @@ body.player-open{overflow:hidden}
 
 /* the guide: avatar cropped from the render + speech bubble + voice toggle (cream bubble, charcoal words) */
 .guide{position:absolute;left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:7;display:flex;align-items:flex-end;gap:10px}
-.guide-av{flex:0 0 58px;width:58px;height:58px;border-radius:50%;border:2px solid var(--accent);background:#2a0d10 url(../img/lobby-near.jpg) 51.4% 53%/auto 750% no-repeat;box-shadow:0 0 18px rgba(142,27,36,.5)}
+.guide-av{flex:0 0 58px;width:58px;height:58px;border-radius:50%;border:2px solid var(--accent);background:#2a0d10 url(../img/lobby-near.jpg?v=2) 51.4% 53%/auto 750% no-repeat;box-shadow:0 0 18px rgba(142,27,36,.5)}
 .guide-bub{flex:1;background:rgba(251,246,236,.95);color:var(--text);text-shadow:var(--halo);border:1px solid var(--accent);border-radius:16px 16px 16px 4px;padding:10px 14px;font:400 14px/1.45 var(--body);backdrop-filter:blur(8px);min-height:58px;box-shadow:0 6px 18px rgba(43,41,38,.25)}
 .guide-bub b{display:block;font:600 10px/1 var(--display);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:5px}
 .guide-voice{flex:0 0 48px;width:48px;height:48px;border-radius:50%;border:1px solid var(--accent);background:rgba(251,246,236,.94);color:var(--accent);font-size:18px;cursor:pointer;text-shadow:none}
