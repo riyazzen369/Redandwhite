@@ -579,16 +579,14 @@ async function start() {
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
   // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
   const gd = $('glassdoor');
-  const cineOn = !!(window.RWCINE && window.RWCINE.active) && !start0;   // the filmed tour (cinema.js) owns the opening; this 3D opening is the fallback
   if (start0 || reduce) {
     if (gd) gd.remove();
-    if (!start0 && !cineOn) { seq.phase = 'pop'; M.z = wz(); M.lastZ = wz(); M.tablet = 1; showPop('start'); }
+    if (!start0) { seq.phase = 'pop'; M.z = wz(); M.lastZ = wz(); M.tablet = 1; showPop('start'); }
   } else {
     seq.phase = 'doors'; seq.t0 = performance.now() + 2700;
     setTimeout(() => { if (gd) gd.classList.add('open'); }, 900);
     setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 3200);
   }
-  if (cineOn) seq.phase = 'cine';
   wake();
-  window.RWLobby = { playWalk, walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
+  window.RWLobby = { walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
 }

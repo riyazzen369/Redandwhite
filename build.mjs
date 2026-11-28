@@ -90,7 +90,7 @@ if (S.studio.email) org.email = S.studio.email;
 layout({
   file: 'index.html', title: S.studio.name, lobby: true,
   desc: `${S.studio.introTitle}. ${S.studio.introSub}. Walk the studio's lobby and step into six interiors.`,
-  jsonld: org, extraScripts: ['player.js', 'cinema.js', 'module:lobby3d.js'],
+  jsonld: org, extraScripts: ['player.js', 'module:lobby3d.js'],
   body: `<section class="lobby" id="lobby" aria-label="Interactive showroom">
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
