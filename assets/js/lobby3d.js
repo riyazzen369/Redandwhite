@@ -198,7 +198,8 @@ async function start() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.75 : 2)); renderer.setSize(W_, H_, false);
     const a = W_ / H_; camera.aspect = a; lobby.classList.toggle('portrait', a < 1.05);
     // ultra-wide render: fit the width on wide screens, the height on mid screens, and in portrait show ~26 degrees of the hall (cream above and below)
-    const fv = a >= IMG_ASPECT ? 2 * Math.atan(Math.tan(HFOV / 2) / a) : a >= 1 ? VFOV : 2 * Math.atan(Math.tan(0.23) / a);
+    // portrait: the hall band fills ~62% of the screen height (the centre aisle, end wall and Mayla), project chips replace the off-screen side frames
+    const fv = a >= IMG_ASPECT ? 2 * Math.atan(Math.tan(HFOV / 2) / a) : a >= 1 ? VFOV : 2 * Math.atan(Math.tan(VFOV / 2) / 0.62);
     camera.userData.baseFov = fv * 180 / Math.PI;
     camera.updateProjectionMatrix(); wake();
   }
@@ -425,11 +426,12 @@ async function start() {
     let o = {}; if (el) { const b = el.getBoundingClientRect(); o = { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; }
     window.WalkPlayer.open(slug, { origin: o, onNext: (n) => openProject(n.slug) });
   }
+  const stoplist = $('stoplist'); if (stoplist) $('hud').insertBefore(stoplist, $('hud').firstChild);   // phones: project chips sit in the bottom panel
   lobby.addEventListener('click', (e) => {
-    const a = e.target.closest('.hot'); if (!a) return;
+    const a = e.target.closest('.hot,.stoplist a'); if (!a) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault(); if (moved > 10) { moved = 0; return; }
-    openProject(a.dataset.slug, a);
+    openProject(a.dataset.slug, a.classList.contains('hot') ? a : null);
   });
 
   /* ---------- start: Mayla walks in ---------- */
