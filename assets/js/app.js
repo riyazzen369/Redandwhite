@@ -40,3 +40,35 @@
   };
   window.initBA();
 })();
+
+/* ---------- cinematic motion for the inner pages: reveals, depth tilt, parallax, progress bar ---------- */
+(function () {
+  if (!document.body.classList.contains('is-page')) return;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.classList.add('fx');
+  var bar = document.createElement('div'); bar.className = 'fx-bar'; document.body.appendChild(bar);
+  var els = [].slice.call(document.querySelectorAll('.page-head > *, .card, .facts > *, .gallery > *, .grid3 > *, .contact-grid > *, main h2, main .lede, .footer'));
+  els.forEach(function (el, i) { el.classList.add('rv'); el.style.setProperty('--d', ((i % 4) * 70) + 'ms'); });
+  if ('IntersectionObserver' in window && !reduce) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { threshold: .12, rootMargin: '0px 0px -6% 0px' });
+    els.forEach(function (el) { io.observe(el); });
+  } else els.forEach(function (el) { el.classList.add('in'); });
+  var imgs = [].slice.call(document.querySelectorAll('.card .ph, .gallery .ph'));
+  var ticking = false;
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false; var h = document.documentElement.scrollHeight - innerHeight;
+      bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+      if (reduce) return;
+      imgs.forEach(function (im) { var r = im.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; var p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; im.style.setProperty('--py', (p * -14).toFixed(1) + 'px'); });
+    });
+  }
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  if (!reduce && matchMedia('(hover:hover)').matches) {
+    [].slice.call(document.querySelectorAll('.card')).forEach(function (c) {
+      c.addEventListener('pointermove', function (e) { var r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c.style.setProperty('--rx', (-y * 5).toFixed(2) + 'deg'); c.style.setProperty('--ry', (x * 6).toFixed(2) + 'deg'); c.style.setProperty('--gx', (x + .5) * 100 + '%'); c.style.setProperty('--gy', (y + .5) * 100 + '%'); });
+      c.addEventListener('pointerleave', function () { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); });
+    });
+  }
+})();
