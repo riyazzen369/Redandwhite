@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "echo no-install",
-  "buildCommand": "pwd; ls -la; ls -la assets projects 2>&1 | head -30; mkdir -p public && cp -r ./*.html public/ && (cp -r ./assets public/assets; cp -r ./projects public/projects; true); ls -R public | head -40",
+  "buildCommand": "mkdir -p public && cp -r ./*.html ./assets ./projects public/",
   "outputDirectory": "public",
   "headers": [
     {
