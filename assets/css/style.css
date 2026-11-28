@@ -336,3 +336,4 @@ body.player-open{overflow:hidden}
 .fx .card{position:relative}
 .fx .ph{overflow:hidden}.fx .ph img{transform:translateY(var(--py,0px)) scale(1.08);transition:transform .2s linear}
 @media(prefers-reduced-motion:reduce){.fx .rv{opacity:1;transform:none;transition:none}}
+.cutfade{position:absolute;inset:0;z-index:7;pointer-events:none;background:var(--bg,#FBF6EC);opacity:0;transition:opacity .38s ease}.cutfade.on{opacity:1}

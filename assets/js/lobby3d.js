@@ -183,7 +183,8 @@ async function start() {
     const v = VIEWS[shown], flipW = Math.max(0.12, Math.abs(Math.cos(M.pivot * Math.PI)));
     const wUnits = MAYLA_H * v.aspect * flipW;
     // gait: one full cycle (two steps) per STRIDE of ground covered, so her feet never slide; the step amplitude follows her speed
-    const dz = Math.abs(M.z - M.lastZ); M.lastZ = M.z;
+    let dz = Math.abs(M.z - M.lastZ); M.lastZ = M.z;
+    if (dz > 0.3) dz = 0;                                          // a teleport (cut back to the entrance), not a step: do not spin the legs
     if (dz > 1e-5) M.phase += dz / STRIDE * Math.PI * 2;
     const spd = dt > 0 ? dz / dt : 0; M.w += (clamp(spd / 0.07, 0, 1) - M.w) * Math.min(1, dt * 5);
     const dir = shown === 'back' ? 1 : -1;
@@ -347,7 +348,7 @@ async function start() {
   ];
   let endTalked = false;
   function talkStep(now) {
-    if (seq.phase !== 'free') return;
+    if (seq.phase !== 'free' || cutting) return;
     for (const c of TALK) {
       if (pos >= c.at && !c.done) { c.done = true; sayNow(c.html(), c.hold); if (review.on) review.pauseUntil = now + c.hold; }
       else if (pos < c.at - 0.25) c.done = false;
@@ -360,12 +361,19 @@ async function start() {
     if (pos < ZMAX - 0.6) endTalked = false;
     if (!pop.hidden && Math.abs(pos - popPos) > 0.2) hidePop();            // walking on closes the pop-up
   }
+  // a soft dissolve instead of a hard jump when the walk returns to the entrance
+  const cutEl = document.createElement('div'); cutEl.className = 'cutfade'; lobby.appendChild(cutEl);
+  let cutting = false;
+  function cutToStart(then) {
+    if (cutting) return; cutting = true;
+    cutEl.classList.add('on'); review.pauseUntil = performance.now() + 1500;
+    setTimeout(() => { pos = 0; target = 0; M.z = 1.7; M.lastZ = 1.7; wake(); if (then) then(); setTimeout(() => { cutEl.classList.remove('on'); cutting = false; }, 120); }, 380);
+  }
   function startReview() {                       // "review the designs with me": a slow walk to the end, talking about each project
     const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
     TALK.forEach((c) => { c.done = false; }); endTalked = false;
-    if (wasEnd || pos > 0.05) { pos = 0; target = 0; M.z = 1.7; }
-    review.on = true; review.pauseUntil = performance.now() + 2800;
-    sayNow('Wonderful! Walk with me. I will tell you about each project.', 2600); setAuto(true);
+    const go = () => { review.on = true; review.pauseUntil = performance.now() + 2800; sayNow('Wonderful! Walk with me. I will tell you about each project.', 2600); setAuto(true); };
+    if (wasEnd || pos > 0.05) { sayHide(); cutToStart(go); } else go();       // from the far end, dissolve back to the entrance first
   }
   popReview.addEventListener('click', startReview);
   popLook.addEventListener('click', () => { hidePop(); endIntro(); sayNow('Of course. Walk any time and I will walk with you.', 2800); });
@@ -493,7 +501,7 @@ async function start() {
   // Auto-walk / Walk again = the slow review walk: Mayla leads, talks about each project, and the camera pauses while she speaks
   play.addEventListener('click', () => {
     if (auto) { review.on = false; setAuto(false); return; }
-    if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { pos = 0; target = 0; M.z = 1.7; TALK.forEach((c) => { c.done = false; }); endTalked = false; }
+    if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { cutToStart(); TALK.forEach((c) => { c.done = false; }); endTalked = false; }
     endIntro(); review.on = true; review.pauseUntil = performance.now() + 600; setAuto(true);
   });
 
