@@ -309,6 +309,8 @@ async function start() {
     wake();
   }
   function sayHide() { sayOn = false; msay.classList.remove('on'); }
+  let cine = 0;                                  // 0..1 slow cinematic push-in while Mayla welcomes you
+  const wz = () => (innerWidth >= 900 ? 0.85 : 1.35);   // where Mayla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
   const seq = { phase: 'doors', t0: 0 };         // doors -> walkin -> welcome -> tablet -> pop -> free
   const review = { on: false, pauseUntil: 0 };
   function showPop(mode) {
@@ -329,8 +331,8 @@ async function start() {
     switch (seq.phase) {
       case 'doors': M.z = 4.45; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
       case 'walkin':
-        faceSide('front'); M.z = Math.max(1.15, M.z - 0.19 * dt);
-        if (M.z <= 1.15 + 1e-6) { M.z = 1.15; seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
+        faceSide('front'); M.z = Math.max(wz(), M.z - 0.19 * dt);
+        if (M.z <= wz() + 1e-6) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
         break;
       case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
       case 'tablet': M.tablet = clamp((now - seq.t0) / 1100, 0, 1); if (now - seq.t0 > 1900) { seq.phase = 'pop'; showPop('start'); } break;
@@ -361,7 +363,7 @@ async function start() {
   function startReview() {                       // "review the designs with me": a slow walk to the end, talking about each project
     const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
     TALK.forEach((c) => { c.done = false; }); endTalked = false;
-    if (wasEnd || pos > 0.05) { pos = 0; target = 0; M.z = 1.15; }
+    if (wasEnd || pos > 0.05) { pos = 0; target = 0; M.z = 1.7; }
     review.on = true; review.pauseUntil = performance.now() + 2800;
     sayNow('Wonderful! Walk with me. I will tell you about each project.', 2600); setAuto(true);
   }
@@ -392,7 +394,9 @@ async function start() {
     speed += (clamp((pos - prev) / dt, -2, 2) - speed) * Math.min(1, dt * 8);
 
     // MAYLA: the opening (doors, walk-in, welcome, tablet, pop-up), then she walks ahead of the camera along the whole hall and turns to face you at the end
-    if (seq.phase !== 'free') seqStep(nowMs, dt);
+    const inSeq = seq.phase !== 'free'; if (inSeq !== lobby.classList.contains('seq')) lobby.classList.toggle('seq', inSeq);
+    cine += ((inSeq && seq.phase !== 'doors' ? 1 : 0) - cine) * Math.min(1, dt * 0.9);
+    if (inSeq) seqStep(nowMs, dt);
     else {
       const zT = clamp(pos + 1.7, 1.7, 4.55);
       M.z += (zT - M.z) * (1 - Math.exp(-dt * 1.6));
@@ -420,7 +424,7 @@ async function start() {
   function render() {
     const m = maxYaw(), yaw = clamp(dragYaw + gyroYaw, -m, m);
     const sway = reduce ? 0 : Math.sin(pos * 13) * 0.006 * clamp(Math.abs(speed) * 2, 0, 1);
-    camera.fov = (camera.userData.baseFov || 20) + (reduce ? 0 : clamp(Math.abs(speed), 0, 1.2) * 0.9);
+    camera.fov = (camera.userData.baseFov || 20) * (1 - cine * 0.06) + (reduce ? 0 : clamp(Math.abs(speed), 0, 1.2) * 0.9);
     camera.position.set(parX * (gyroOn ? 0.14 : 0.05), parY * 0.03 + sway, -pos);
     camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -489,7 +493,7 @@ async function start() {
   // Auto-walk / Walk again = the slow review walk: Mayla leads, talks about each project, and the camera pauses while she speaks
   play.addEventListener('click', () => {
     if (auto) { review.on = false; setAuto(false); return; }
-    if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { pos = 0; target = 0; M.z = 1.15; TALK.forEach((c) => { c.done = false; }); endTalked = false; }
+    if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { pos = 0; target = 0; M.z = 1.7; TALK.forEach((c) => { c.done = false; }); endTalked = false; }
     endIntro(); review.on = true; review.pauseUntil = performance.now() + 600; setAuto(true);
   });
 
@@ -569,7 +573,7 @@ async function start() {
   const gd = $('glassdoor');
   if (start0 || reduce) {
     if (gd) gd.remove();
-    if (!start0) { seq.phase = 'pop'; M.z = 1.15; M.lastZ = 1.15; M.tablet = 1; showPop('start'); }
+    if (!start0) { seq.phase = 'pop'; M.z = wz(); M.lastZ = wz(); M.tablet = 1; showPop('start'); }
   } else {
     seq.phase = 'doors'; seq.t0 = performance.now() + 2700;
     setTimeout(() => { if (gd) gd.classList.add('open'); }, 900);
