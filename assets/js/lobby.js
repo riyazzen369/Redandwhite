@@ -1,21 +1,21 @@
-/* The showroom: the approved crimson render is the backdrop, with six tap areas on the frames.
-   The guide's walk-in is a crossfade between two frames of the render (far -> near) with a slow push-in.
-   NOTE: the render still carries MOCK labels/screen photos from the concept. Replace the images
-   (assets/img/lobby-*.jpg) with a re-render showing the real projects before going public. */
+/* No-WebGL fallback for the showroom: the bright render is the backdrop with six tap areas on the frames and Mayla (front view)
+   standing in the hall. The animated 3D version lives in lobby3d.js.
+   NOTE: the render still carries MOCK screen photos from the concept. Replace assets/img/lobby-far.jpg with a re-render
+   showing the real projects before going public. */
 (function () {
   var S = window.SITE;
   var $ = function (id) { return document.getElementById(id); };
   var lobby = $('lobby'), photo = $('photo'), zoom = $('zoom'), hots = $('hots');
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* Frame rectangles in % of the 1920x1280 render: [left, top, width, height] + which project opens. */
+  /* Frame rectangles in % of the 2400x1016 render: [left, top, width, height] + which project opens. */
   var FRAMES = [
-    { r: [2.9, 29.7, 20.6, 55.5], slug: 'menswear-store-trichy' },   // big left     (commercial)
-    { r: [25.4, 37.1, 9.3, 31.6], slug: 'food-court' },              // middle left  (commercial)
-    { r: [35.1, 41.2, 6.9, 20.3], slug: 'ice-cream-hub' },           // far left     (commercial)
-    { r: [57.6, 41.0, 7.0, 21.1], slug: 'olive-bedroom' },           // far right    (homes)
-    { r: [65.0, 36.9, 9.7, 32.3], slug: 'walk-in-wardrobe' },        // middle right (homes)
-    { r: [76.3, 29.3, 20.8, 55.9], slug: 'villa-living-tv-unit' },   // big right    (homes)
+    { r: [3.1, 30.9, 19.5, 55.9], slug: 'menswear-store-trichy' },   // big left     (commercial)
+    { r: [24.4, 36.8, 8.8, 32.7], slug: 'food-court' },              // middle left  (commercial)
+    { r: [33.6, 41.1, 6.7, 21.5], slug: 'ice-cream-hub' },           // far left     (commercial)
+    { r: [54.8, 40.9, 6.8, 21.8], slug: 'olive-bedroom' },           // far right    (homes)
+    { r: [62.0, 36.6, 9.8, 33.9], slug: 'walk-in-wardrobe' },        // middle right (homes)
+    { r: [73.7, 28.3, 22.5, 58.1], slug: 'villa-living-tv-unit' },   // big right    (homes)
   ];
   var bySlug = {}; S.projects.forEach(function (p) { bySlug[p.slug] = p; });
 
@@ -67,16 +67,16 @@
   });
 
   /* ---- the guide's welcome walk ---- */
-  var near = zoom.querySelector('.near'), intro = $('intro');
+  var intro = $('intro');
   function playWalk() {
     photo.classList.remove('walked');
-    [zoom, near, intro].forEach(function (el) { el.style.animation = 'none'; });
+    [zoom, intro].forEach(function (el) { el.style.animation = 'none'; });
     void photo.offsetWidth;
-    [zoom, near, intro].forEach(function (el) { el.style.animation = ''; });
+    [zoom, intro].forEach(function (el) { el.style.animation = ''; });
     [].forEach.call(hots.children, function (h) { h.classList.remove('pulse'); });
-    setTimeout(function () { [].forEach.call(hots.children, function (h) { h.classList.add('pulse'); }); }, reduce ? 0 : 6500);
+    setTimeout(function () { [].forEach.call(hots.children, function (h) { h.classList.add('pulse'); }); }, reduce ? 0 : 3500);
+    setTimeout(function () { photo.classList.add('walked'); }, 7200);
   }
-  near.addEventListener('animationend', function () { photo.classList.add('walked'); });
   $('replay').addEventListener('click', playWalk);
 
   /* ---- start ---- */

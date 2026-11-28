@@ -93,10 +93,9 @@ layout({
   body: `<section class="lobby" id="lobby" aria-label="Interactive showroom">
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
-      <img class="far" src="assets/img/lobby-far.jpg?v=3" width="1920" height="1280" alt="A bright creamy-white showroom hall with a crimson ceiling, six large crimson project frames and a sales guide in a red dress walking towards you">
-      <img class="near" src="assets/img/lobby-near.jpg?v=3" width="1920" height="1280" alt="" aria-hidden="true">
+      <img class="far" src="assets/img/lobby-far.jpg?v=4" width="2400" height="1016" alt="A bright showroom hall with a crimson ceiling, six large crimson velvet project frames and a gold-framed art piece on the end wall">
+      <img class="mayla-static" src="assets/img/mayla-front.webp?v=1" width="491" height="1500" alt="Mayla, your guide, in a red dress and wide-brim black hat">
       <div id="hots"></div>
-      <a class="explore-hit" href="portfolio.html" aria-label="Explore the gallery"></a>
     </div>
   </div>
   <div id="hots3d" class="hots3d"></div>

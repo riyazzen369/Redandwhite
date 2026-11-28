@@ -1,46 +1,50 @@
-// Re-themes + re-labels the showroom render.
-//  1. removes baked gold UI text (tagline, counter, "explore" link, mock floor labels) by relaxing the area from its surroundings
-//  2. lifts everything that is NOT red to a very bright creamy white (walls, floor, glass); ceiling, frames, end wall,
-//     red lasers/reflections and the guide stay crimson / untouched
-//  3. paints the real project names on the floor (crimson letters with a charcoal glowing border)
+// Prepares the supplied bright renders for the site:
+//  1. removes the baked gold UI text (tagline, counter, "explore" link) and the six mock floor labels
+//     by relaxing those areas from the surrounding floor/wall (diffusion inpaint)
+//  2. paints the real project names on the floor (crimson letters with a charcoal glowing border)
+// Input: orig/near.jpg + orig/far.jpg (both normalised to 2400x1016). Output: out/lobby-near.jpg, out/lobby-far.jpg
 const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs');
-const ORIG = path.join(__dirname, 'orig');
-const OUT = path.join(__dirname, 'out'); fs.mkdirSync(OUT, { recursive: true });
+const IN = path.join(__dirname, 'norm');
+const OUT = path.join(__dirname, 'out2'); fs.mkdirSync(OUT, { recursive: true });
 
-const LABELS = [
-  { id: 1, box: [150, 985, 480, 1165], text: 'Menswear Retail Store • Trichy', size: 23, maxLen: 270 },
-  { id: 2, box: [515, 845, 695, 935], text: 'Food Court', size: 19, maxLen: 128 },
-  { id: 3, box: [680, 765, 840, 830], text: 'Ice-Cream Hub', size: 17, maxLen: 118 },
-  { id: 4, box: [1070, 770, 1220, 830], text: 'Olive Bedroom', size: 17, maxLen: 110 },
-  { id: 5, box: [1205, 845, 1395, 940], text: 'Walk-in Wardrobe', size: 19, maxLen: 148 },
-  { id: 6, box: [1450, 990, 1675, 1125], text: 'Villa Living & TV Unit', size: 22, maxLen: 196 },
-];
-const TEXT_BOXES = [[45, 135, 600, 404], [45, 1200, 215, 1250], [1630, 1195, 1870, 1260]];   // tagline, counter, "explore"
-const KEEP_BOXES = [                                    // areas that keep their original colours exactly
-  [160, 465, 376, 998], [537, 522, 624, 832], [705, 555, 777, 755],      // the screens inside the six frames
-  [1130, 550, 1204, 758], [1287, 517, 1378, 838], [1537, 455, 1753, 1003],
-  [824, 610, 888, 752], [1026, 610, 1092, 752],         // the two potted plants at the end wall
-];
-// the guide: inside this box only clearly red/skin pixels are kept (dress, skin); neutral floor around her is still lifted
-const GUIDE_HULL = { 'lobby-near.jpg': [868, 690, 1048, 1182], 'lobby-far.jpg': [932, 604, 990, 782] };
-// her hair is black, so it is protected outright
-const PLATE_KEEP = { 'lobby-near.jpg': [[928, 612, 1016, 805]], 'lobby-far.jpg': [[944, 608, 972, 652]] };
+const NAMES = ['Menswear Retail Store • Trichy', 'Food Court', 'Ice-Cream Hub', 'Olive Bedroom', 'Walk-in Wardrobe', 'Villa Living & TV Unit'];
+// label search boxes per plate, in the order: big-left, mid-left, far-left, far-right, mid-right, big-right
+const PLATES = {
+  near: {
+    labels: [[200, 800, 570, 945], [660, 685, 850, 755], [850, 615, 1030, 675], [1315, 615, 1475, 675], [1480, 682, 1690, 760], [1785, 800, 2050, 905]],
+    text: [[70, 105, 460, 336], [70, 945, 265, 1005], [2000, 945, 2335, 1012]],
+    band: { x0: 76, x1: 292, e0: 302, slope: 0.085, thick: 38, sx: 215 },
+  },
+  far: {
+    labels: [[195, 800, 545, 945], [635, 685, 815, 755], [825, 615, 1000, 675], [1290, 615, 1445, 675], [1450, 682, 1665, 760], [1765, 800, 2035, 905]],
+    text: [[65, 100, 430, 334], [70, 945, 260, 1005], [2005, 945, 2330, 1012]],
+    band: { x0: 76, x1: 292, e0: 300, slope: 0.075, thick: 38, sx: 215 },
+  },
+};
+const SIZES = [27, 21, 19, 19, 21, 26];
 
-const isGold = (r, g, b) => r > 110 && r - b > 40 && g > 0.5 * r;     // gold / amber text + glow (not the red lasers or frames)
-const isCore = (r, g, b) => r > 170 && g > 130 && r - b > 70;
+// text in this render is gold or pale cream; floor highlights are pinkish-white (b close to r) and the wall is darker beige
+const isCream = (r, g, b) => r > 228 && g > 195 && g > 0.85 * r && r - b > 30;     // g close to r: excludes the pink neon edge of the frames
+const isGoldy = (r, g, b) => r > 150 && r - b > 70 && g > 0.75 * r;
+const isGoldLoose = (r, g, b) => r > 140 && r - b > 55 && g > 0.7 * r;    // used only in the small corner boxes (counter / explore), where the floor is plain
+let LOOSE = false;
+const isGold = (r, g, b) => isCream(r, g, b) || isGoldy(r, g, b) || (LOOSE && isGoldLoose(r, g, b));
+const isCore = (r, g, b) => isCream(r, g, b) || (r > 200 && g > 160 && r - b > 100);
 
 function detect(data, W, C, box) {
   const [x0, y0, x1, y1] = box; const pts = [];
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * C; if (isCore(data[i], data[i + 1], data[i + 2])) pts.push([x, y]); }
+  if (pts.length < 20) return null;
   const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   let sxx = 0, syy = 0, sxy = 0; pts.forEach(([x, y]) => { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); });
-  return { cx, cy, ang: 0.5 * Math.atan2(2 * sxy, sxx - syy) * 180 / Math.PI };
+  const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ca = Math.cos(ang), sa = Math.sin(ang);
+  let umin = 1e9, umax = -1e9; pts.forEach(([x, y]) => { const u = (x - cx) * ca + (y - cy) * sa; umin = Math.min(umin, u); umax = Math.max(umax, u); });
+  return { cx, cy, ang: ang * 180 / Math.PI, len: umax - umin, n: pts.length };
 }
 
-let LIFT = null;                                       // pixels that were inpainted (old labels/text): always lifted to cream
-function inpaint(data, W, C, box, R = 6) {
+function inpaint(data, W, C, box, R = 8) {
   const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0;
   const m = new Uint8Array(w * h), d = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((y + y0) * W + (x + x0)) * C; if (isGold(data[i], data[i + 1], data[i + 2])) m[y * w + x] = 1; }
@@ -48,107 +52,70 @@ function inpaint(data, W, C, box, R = 6) {
     if (dx * dx + dy * dy > R * R) continue; const yy = y + dy, xx = x + dx; if (yy >= 0 && yy < h && xx >= 0 && xx < w) d[yy * w + xx] = 1;
   }
   const ch = [0, 1, 2].map((c) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = data[((y + y0) * W + (x + x0)) * C + c]; return a; });
+  // red velvet (the frames) is never used as a source for the fill, and is never overwritten
+  const vel = new Uint8Array(w * h);
+  for (let k = 0; k < w * h; k++) { const r = ch[0][k], g = ch[1][k], b = ch[2][k]; if (r > 1.5 * g && r > 1.35 * b && (r + g + b) < 480) vel[k] = 1; }
+  for (let k = 0; k < w * h; k++) if (vel[k]) d[k] = 0;
   ch.forEach((a) => {
-    let s = 0, n = 0; for (let k = 0; k < a.length; k++) if (!d[k]) { s += a[k]; n++; }
+    let s = 0, n = 0; for (let k = 0; k < a.length; k++) if (!d[k] && !vel[k]) { s += a[k]; n++; }
     const mean = s / Math.max(1, n); for (let k = 0; k < a.length; k++) if (d[k]) a[k] = mean;
-    for (let it = 0; it < 700; it++) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; if (d[k]) a[k] = (a[k - 1] + a[k + 1] + a[k - w] + a[k + w]) * 0.25; }
+    for (let it = 0; it < 800; it++) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const k = y * w + x; if (!d[k]) continue;
+      let sum = 0, cnt = 0;
+      if (!vel[k - 1]) { sum += a[k - 1]; cnt++; } if (!vel[k + 1]) { sum += a[k + 1]; cnt++; }
+      if (!vel[k - w]) { sum += a[k - w]; cnt++; } if (!vel[k + w]) { sum += a[k + w]; cnt++; }
+      if (cnt) a[k] = sum / cnt;
+    }
   });
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[y * w + x]) {
-    if (LIFT) LIFT[(y + y0) * W + (x + x0)] = 1;
     const i = ((y + y0) * W + (x + x0)) * C, nz = (Math.random() - 0.5) * 3;
     for (let c = 0; c < 3; c++) data[i + c] = Math.max(0, Math.min(255, ch[c][y * w + x] + nz));
   }
 }
 
-// soft membership of a feathered rectangle (1 inside, fading to 0 over `f` px outside)
-const boxW = (x, y, b, f = 5) => Math.max(0, Math.min(1, 1 - Math.max(b[0] - x, x - b[2], b[1] - y, y - b[3], -1e9) / f + 0));
-function keepBox(x, y, b, f = 5) { const d = Math.max(b[0] - x, x - b[2], b[1] - y, y - b[3]); return d <= 0 ? 1 : Math.max(0, 1 - d / f); }
-
-// Very bright creamy white: neutral pixels are lifted, red pixels (ceiling, frames, lasers, dress) are kept.
-const SHADOW = [0.80, 0.77, 0.725], LIGHT = [1.0, 0.978, 0.94];
-const FRAME_RECTS = [[58, 396, 448, 1090], [488, 476, 665, 880], [672, 526, 805, 785], [1100, 521, 1240, 795], [1245, 470, 1432, 885], [1464, 374, 1865, 1090]];
-// outlines of the six crimson frames (read off the coordinate grid); solid crimson inside, feathered at the edge
-const FRAME_POLYS = [
-  [[62, 396], [440, 447], [450, 465], [450, 955], [478, 968], [62, 1092]],
-  [[490, 484], [502, 475], [660, 505], [667, 515], [667, 846], [497, 884], [488, 872]],
-  [[674, 538], [690, 525], [802, 540], [806, 550], [806, 752], [676, 786]],
-  [[1102, 540], [1116, 527], [1236, 520], [1241, 530], [1240, 776], [1104, 796]],
-  [[1247, 498], [1262, 484], [1422, 466], [1432, 476], [1434, 858], [1412, 884], [1250, 892], [1245, 880]],
-  [[1466, 462], [1810, 372], [1865, 386], [1866, 1075], [1842, 1094], [1500, 1050], [1466, 1020]],
-];
-function polyKeep(x, y, poly, f = 4) {                                            // 1 well inside, 0 outside, soft over `f` px at the edge
-  let inside = false, dmin = 1e9;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-    const dx = xj - xi, dy = yj - yi, t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / (dx * dx + dy * dy)));
-    dmin = Math.min(dmin, Math.hypot(x - xi - t * dx, y - yi - t * dy));
-  }
-  const s = inside ? dmin : -dmin; return Math.max(0, Math.min(1, 0.5 + s / (2 * f)));
-}
-const END_WALL = [815, 430, 1092, 750];
-// the crimson ceiling: left edge (548,94)->(668,420), right edge (1498,94)->(1160,424); kept a few px inside the real edge
-const CEIL_L = (y) => 560 + (676 - 560) * ((y - 94) / (420 - 94)), CEIL_R = (y) => 1490 + (1152 - 1490) * ((y - 94) / (424 - 94));
-const ceilKeep = (x, y) => (y < 94 || y > 428) ? 0 : Math.max(0, Math.min(1, Math.min(x - CEIL_L(y), CEIL_R(y) - x) / 8 + 0.5));
-function regrade(data, blur, W, H, C, extraKeep, hull) {
-  const keeps = KEEP_BOXES.concat(extraKeep);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = (y * W + x) * C, r = data[i], g = data[i + 1], b = data[i + 2];
-    const br = blur[i], bg = blur[i + 1], bb = blur[i + 2];
-    const d = br - Math.max(bg, bb);                                                 // redness measured on the smoothed copy (noise-proof)
-    const inHull = x >= hull[0] && x <= hull[2] && y >= hull[1] && y <= hull[3];
-    let keep = Math.max(0, Math.min(1, (d - 11) / 8));                              // warm-grey concrete stays below this; crimson is well above
-    // red is only kept where it belongs: ceiling, end wall, the frames, the guide, and the floor (below). Red smudges on walls/glass are lifted.
-    const inFloorZone = y > 752 && !inHull;
-    if (!inFloorZone && !inHull) keep = 0;
-    if (LIFT[y * W + x]) keep = 0;                                                   // old baked text / labels
-    keep = Math.max(keep, ceilKeep(x, y), keepBox(x, y, END_WALL, 2));
-    for (const fp of FRAME_POLYS) { if (keep < 1) { const k = polyKeep(x, y, fp, 3); if (k > keep) keep = k; } }
-    for (const fr of FRAME_RECTS) { const m = keepBox(x, y, fr, 2); if (m > 0 && keep < 1) keep = Math.max(keep, m * Math.max(0, Math.min(1, (d - 5) / 6))); }   // dark crimson inside a frame
-    for (let k = 0; k < keeps.length && keep < 1; k++) keep = Math.max(keep, keepBox(x, y, keeps[k], 3));
-    if (y > 752 && !inHull) {                                                        // floor: strong red strips stay crimson, soft reflections of frames turn pale pink
-      let inFrame = 0; for (const fr of FRAME_RECTS) inFrame = Math.max(inFrame, keepBox(x, y, fr, 2));
-      if (inFrame < 1) keep = Math.max(Math.max(0, Math.min(1, (d - 32) / 24)), keep * 0.35);
-    }
-    if (y < 93) keep = 0;                                                            // the baked header strip is covered by the real header
-    if (keep >= 1) continue;
-    const L = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    const t = Math.max(0, Math.min(1, Math.pow(L * 1.55, 0.72)));
-    const w1 = 1 - keep;
-    for (let c = 0; c < 3; c++) {
-      const graded = (SHADOW[c] + (LIGHT[c] - SHADOW[c]) * t) * 255;
-      data[i + c] = data[i + c] * (1 - w1) + graded * w1;
-    }
-  }
-}
-
-function svgFor(items) {
+function svgFor(items, W, H) {
   const g = items.map((it) => {
     const esc = it.text.replace(/&/g, '&amp;');
-    const len = it.size * 0.58 * it.text.length, fit = it.maxLen && len > it.maxLen ? ` textLength="${it.maxLen.toFixed(0)}" lengthAdjust="spacingAndGlyphs"` : '';
+    const nat = it.size * 0.58 * it.text.length, fit = nat > it.maxLen ? ` textLength="${it.maxLen.toFixed(0)}" lengthAdjust="spacingAndGlyphs"` : '';
     return `<g transform="translate(${it.cx.toFixed(1)} ${it.cy.toFixed(1)}) rotate(${it.ang.toFixed(2)}) scale(1 0.92)">
       <text class="glow" text-anchor="middle" dominant-baseline="central" font-size="${it.size}"${fit} filter="url(#b)">${esc}</text>
       <text class="t" text-anchor="middle" dominant-baseline="central" font-size="${it.size}"${fit}>${esc}</text></g>`;
   }).join('');
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1280">
-    <defs><filter id="b" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="3.2"/></filter></defs>
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <defs><filter id="b" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="3"/></filter></defs>
     <style>text{font-family:'Segoe UI','Arial',sans-serif;font-weight:700;letter-spacing:.3px}
-      .glow{fill:#2b2926;stroke:#2b2926;stroke-width:4;opacity:.3}
-      .t{fill:#b3202b;stroke:#2b2926;stroke-width:1.5;paint-order:stroke}</style>${g}</svg>`);
+      .glow{fill:#2b2926;stroke:#2b2926;stroke-width:4;opacity:.32}
+      .t{fill:#b3202b;stroke:#2b2926;stroke-width:1.6;paint-order:stroke}</style>${g}</svg>`);
 }
 
 (async () => {
-  for (const f of ['lobby-far.jpg', 'lobby-near.jpg']) {
-    const { data, info } = await sharp(path.join(ORIG, f)).raw().toBuffer({ resolveWithObject: true });
-    const W = info.width, H = info.height, C = info.channels, items = [];
-    for (const L of LABELS) { const det = detect(data, W, C, L.box); items.push({ ...L, cx: det.cx, cy: det.cy, ang: det.ang }); }
-    LIFT = new Uint8Array(W * H);
-    for (const L of LABELS) inpaint(data, W, C, L.box, 9);
-    for (const b of TEXT_BOXES) inpaint(data, W, C, b, 7);
-    const blur = await sharp(data, { raw: { width: W, height: H, channels: C } }).blur(2.5).raw().toBuffer();
-    regrade(data, blur, W, H, C, PLATE_KEEP[f], GUIDE_HULL[f]);
-    const base = await sharp(data, { raw: { width: W, height: H, channels: C } }).jpeg({ quality: 95 }).toBuffer();
-    await sharp(base).composite([{ input: svgFor(items), top: 0, left: 0 }]).jpeg({ quality: 92, mozjpeg: true }).toFile(path.join(OUT, f));
-    console.log(f, 'done');
+  for (const name of ['near', 'far']) {
+    const { data, info } = await sharp(path.join(IN, name + '.jpg')).raw().toBuffer({ resolveWithObject: true });
+    const W = info.width, H = info.height, C = info.channels, cfg = PLATES[name], items = [];
+    cfg.labels.forEach((box, i) => {
+      const det = detect(data, W, C, box);
+      if (!det) { console.warn(name, 'label', i + 1, 'not detected'); return; }
+      items.push({ text: NAMES[i], size: SIZES[i], cx: det.cx, cy: det.cy, ang: det.ang, maxLen: Math.max(det.len, 90) });
+    });
+    // the sub-tagline's 2nd line sat on the velvet top edge of the first frame: restore that band first (clean velvet copied from
+    // further along the same edge), so the wall erase below never has to rebuild the frame
+    {
+      const S = cfg.band, src = Buffer.from(data);
+      for (let x = S.x0; x <= S.x1; x++) {
+        const f = Math.min(1, Math.min(x - S.x0, S.x1 - x) / 10), e = S.e0 + S.slope * (x - 74), dy = Math.round(S.slope * S.sx) + 6;
+        for (let y = Math.ceil(e) + 1; y <= Math.ceil(e) + S.thick; y++) {
+          const i = (y * W + x) * C, j = ((y + dy) * W + (x + S.sx)) * C;
+          for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - f) + src[j + c] * f;
+        }
+      }
+    }
+    cfg.labels.forEach((b) => inpaint(data, W, C, b, 9));
+    const cnt = () => { let n = 0; for (let y = 296; y < 334; y++) for (let x = 65; x < 430; x++) { const i = (y * W + x) * C; if (isGold(data[i], data[i + 1], data[i + 2])) n++; } return n; };
+    console.log(name, 'text px in strip before erase:', cnt());
+    cfg.text.forEach((b, k) => { LOOSE = k > 0; inpaint(data, W, C, b, k === 0 ? 13 : 8); LOOSE = false; });
+    console.log(name, 'text px in strip after erase:', cnt());
+    const base = await sharp(data, { raw: { width: W, height: H, channels: C } }).jpeg({ quality: 96 }).toBuffer();
+    await sharp(base).composite([{ input: svgFor(items, W, H), top: 0, left: 0 }]).jpeg({ quality: 90, mozjpeg: true }).toFile(path.join(OUT, `lobby-${name}.jpg`));
+    console.log(name, 'done', items.map((i) => `${i.cx.toFixed(0)},${i.cy.toFixed(0)}@${i.ang.toFixed(1)}/${i.maxLen.toFixed(0)}`).join('  '));
   }
 })();
