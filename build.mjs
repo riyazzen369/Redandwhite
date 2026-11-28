@@ -104,9 +104,13 @@ layout({
   <div class="endcta off" id="endcta" aria-hidden="true"><p>${esc(S.studio.tagline)}</p><a class="btn btn-primary" href="contact.html#book">Book a consultation</a></div>
   <div class="hud" id="hud">
     <div class="guide lobby-guide"><div class="guide-av" role="img" aria-label="Your sales guide"></div><div class="guide-bub"><b>${esc(S.studio.guideName || 'Your guide')}</b><span id="lobby-say"></span></div><button class="guide-voice" id="lobby-voice" type="button" aria-pressed="false" aria-label="Toggle guide voice" title="Guide voice">🔊</button></div>
-    <div class="dots" id="dots" role="group" aria-label="Walk to a stop"></div>
+    <div class="walkbar">
+      <button class="wb" id="walkplay" type="button" aria-pressed="false">▶ Auto-walk</button>
+      <input id="walkrange" type="range" min="0" max="1000" value="0" aria-label="Walk through the showroom: entrance to the end of the hall">
+      <button class="wb" id="gyrobtn" type="button" aria-pressed="false" hidden>Tilt to look</button>
+    </div>
     <p class="stoplabel" id="stoplabel" aria-live="polite">Entrance</p>
-    <button class="hint" id="hint" type="button">Swipe up to walk on <span aria-hidden="true">↑</span></button>
+    <p class="hinttxt" id="hint">Drag up or scroll to walk <span class="touchonly">· move your phone to look around</span></p>
   </div>
   <div class="intro" id="intro"><p class="k">${esc(S.studio.introTitle)}</p><span class="rule"></span><h1>${esc(S.studio.introSub)}</h1><span class="rule"></span><p>${S.studio.introLines.map(esc).join('<br>')}</p></div>
   <p class="panhint" id="panhint" aria-hidden="true">Drag to look around</p>

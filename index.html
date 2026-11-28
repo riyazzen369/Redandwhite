@@ -9,7 +9,7 @@
 <meta property="og:title" content="The Red and White Design Studio"><meta property="og:description" content="Spaces that feel like you. Architecture &amp; Interior Design for Modern Living. Walk the studio's lobby and step into six interiors."><meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="assets/css/style.css?v=b2">
+<link rel="stylesheet" href="assets/css/style.css?v=b6">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"HomeAndConstructionBusiness","name":"The Red and White Design Studio","description":"Architecture | Interior design","sameAs":["https://www.instagram.com/the.redandwhite/"],"areaServed":"Trichy"}</script>
 </head>
 <body class="is-lobby">
@@ -46,9 +46,13 @@
   <div class="endcta off" id="endcta" aria-hidden="true"><p>Better spaces, bigger lives</p><a class="btn btn-primary" href="contact.html#book">Book a consultation</a></div>
   <div class="hud" id="hud">
     <div class="guide lobby-guide"><div class="guide-av" role="img" aria-label="Your sales guide"></div><div class="guide-bub"><b>Your guide</b><span id="lobby-say"></span></div><button class="guide-voice" id="lobby-voice" type="button" aria-pressed="false" aria-label="Toggle guide voice" title="Guide voice">🔊</button></div>
-    <div class="dots" id="dots" role="group" aria-label="Walk to a stop"></div>
+    <div class="walkbar">
+      <button class="wb" id="walkplay" type="button" aria-pressed="false">▶ Auto-walk</button>
+      <input id="walkrange" type="range" min="0" max="1000" value="0" aria-label="Walk through the showroom: entrance to the end of the hall">
+      <button class="wb" id="gyrobtn" type="button" aria-pressed="false" hidden>Tilt to look</button>
+    </div>
     <p class="stoplabel" id="stoplabel" aria-live="polite">Entrance</p>
-    <button class="hint" id="hint" type="button">Swipe up to walk on <span aria-hidden="true">↑</span></button>
+    <p class="hinttxt" id="hint">Drag up or scroll to walk <span class="touchonly">· move your phone to look around</span></p>
   </div>
   <div class="intro" id="intro"><p class="k">Spaces that feel like you</p><span class="rule"></span><h1>Architecture &amp; Interior Design for Modern Living</h1><span class="rule"></span><p>Thoughtful spaces.<br>Timeless design.<br>Built around your life.</p></div>
   <p class="panhint" id="panhint" aria-hidden="true">Drag to look around</p>
@@ -62,9 +66,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>window.SITE_BASE="";</script>
-<script src="assets/js/data.js?v=b2"></script>
-<script src="assets/js/app.js?v=b2"></script>
-<script src="assets/js/player.js?v=b2"></script>
-<script type="module" src="assets/js/lobby3d.js?v=b2"></script>
+<script src="assets/js/data.js?v=b3"></script>
+<script src="assets/js/app.js?v=b3"></script>
+<script src="assets/js/player.js?v=b3"></script>
+<script type="module" src="assets/js/lobby3d.js?v=b6"></script>
 </body>
 </html>
