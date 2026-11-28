@@ -345,3 +345,51 @@ body.player-open{overflow:hidden}
 .poster .ph .concept{bottom:76px}
 .scene .bg .ph.has-img img{animation:kb var(--dur,8s) ease-out both}
 @keyframes kb{from{transform:scale(1)}to{transform:scale(1.08)}}
+
+/* =====================================================================
+   PREMIUM FINISH: header sunk into the scene, champagne-gold accents, graded colour
+   ===================================================================== */
+:root{
+  --yellow:#E9C46A; --gold:linear-gradient(135deg,#f6e3a4 0%,#e2bc5c 52%,#c39639 100%); --gold-line:rgba(226,188,92,.75);
+  --wine:#2a0d12; --ivory:#FFF6E4;
+}
+body{background:radial-gradient(1100px 520px at 12% -8%,#fffaf0 0%,rgba(255,250,240,0) 70%),radial-gradient(900px 500px at 100% 0%,#f6e9d6 0%,rgba(246,233,214,0) 70%),var(--bg)}
+.btn-primary{background:var(--gold);color:#2a0d10;border-color:rgba(150,105,25,.55);box-shadow:0 8px 22px rgba(120,70,20,.26),inset 0 1px 0 rgba(255,255,255,.65);text-shadow:none}
+.btn-primary:hover{background:linear-gradient(135deg,#fbecb9,#ecc968 52%,#cfa243);transform:translateY(-1px)}
+.btn-ghost{border-color:rgba(142,27,36,.45);color:var(--accent)}
+
+/* --- header: floats over the scene, no solid strip --- */
+.draft-tag{display:none}
+.topbar{height:var(--top);padding:0 14px 0 clamp(18px,3.2vw,44px);border:0;backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:linear-gradient(180deg,rgba(22,4,9,.74) 0%,rgba(22,4,9,.42) 58%,rgba(22,4,9,0) 100%);transition:background .4s,box-shadow .4s}
+.topbar::after{bottom:0;height:1px;background:linear-gradient(90deg,transparent 0%,var(--gold-line) 18%,var(--gold-line) 82%,transparent 100%);opacity:.8}
+.topbar .mark{color:var(--ivory)}.topbar .mark small{color:#e8c76a;letter-spacing:.34em}
+.topbar .mark-text{font-weight:400;letter-spacing:.32em}
+.topbar *{text-shadow:0 1px 10px rgba(0,0,0,.45)}
+.nav-desktop a{color:var(--ivory);border-bottom:1px solid transparent;opacity:.88;transition:opacity .25s,border-color .25s,letter-spacing .25s}
+.nav-desktop a:hover{opacity:1;border-color:rgba(233,196,106,.6)}
+.nav-desktop a[aria-current]{opacity:1;border-color:#e9c46a}
+.topbar .icon-btn{color:var(--ivory)}
+.topbar .btn-primary{min-height:40px;padding:0 20px;font-size:13px;text-shadow:none}
+/* inner pages: ivory glass */
+body.is-page .topbar{background:linear-gradient(180deg,rgba(255,249,238,.9),rgba(251,246,236,.74));backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);box-shadow:0 10px 34px rgba(70,25,30,.07)}
+body.is-page .topbar::after{background:linear-gradient(90deg,transparent,rgba(158,114,32,.55) 20%,rgba(158,114,32,.55) 80%,transparent)}
+body.is-page .topbar .mark{color:var(--accent)}body.is-page .topbar .mark small{color:#9a7424}
+body.is-page .topbar *{text-shadow:none}
+body.is-page .nav-desktop a{color:var(--text);opacity:.85}body.is-page .nav-desktop a[aria-current]{border-color:var(--accent)}
+body.is-page .topbar .icon-btn{color:var(--text)}
+
+/* --- lobby colour grade + controls in the same glass language --- */
+#gl{filter:contrast(1.05) saturate(1.1) brightness(1.01)}
+.lobby .vignette{background:radial-gradient(ellipse 120% 90% at 50% 45%,transparent 55%,rgba(40,8,14,.22) 100%),linear-gradient(transparent 62%,rgba(251,246,236,.78))}
+.replay,.wb,.guide-bub,.stoplist a,.guide-voice{border-color:rgba(158,114,32,.5)!important;background:rgba(255,250,240,.9)!important;box-shadow:0 8px 24px rgba(60,20,25,.14)}
+.replay:hover,.wb:hover{border-color:#c39639!important}
+.hl2{background:linear-gradient(transparent 58%,rgba(233,196,106,.7) 58%,rgba(233,196,106,.7) 92%,transparent 92%)}
+.cine{display:none}
+
+/* --- cards and footer --- */
+.card{border-color:rgba(158,114,32,.28);background:rgba(255,252,245,.92);box-shadow:0 10px 30px rgba(70,25,30,.07)}
+.card:hover{border-color:rgba(158,114,32,.6)}
+.eyebrow{color:#8e1b24;letter-spacing:.26em}
+.footer{background:linear-gradient(180deg,#34101a,#240a10);color:#f3e6d3;border-top:1px solid rgba(233,196,106,.55);border-image:none}
+.footer *{text-shadow:none}.footer a{color:#f6e3a4}.footer .muted{color:#d9c6ad}.footer .tbc{background:rgba(233,196,106,.16);color:#f6e3a4}
