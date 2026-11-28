@@ -57,10 +57,10 @@ async function start() {
   /* ---------- renderer, textures, mesh ---------- */
   const canvas = document.createElement('canvas'); canvas.id = 'gl'; lobby.prepend(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setClearColor(0x120507);
+  renderer.setClearColor(0xfbf6ec);
   const loader = new THREE.TextureLoader();
   const load = (u) => new Promise((res, rej) => loader.load(u, res, undefined, rej));
-  const [far, near] = await Promise.all([load(base + 'assets/img/lobby-far.jpg?v=2'), load(base + 'assets/img/lobby-near.jpg?v=2')]);
+  const [far, near] = await Promise.all([load(base + 'assets/img/lobby-far.jpg?v=3'), load(base + 'assets/img/lobby-near.jpg?v=3')]);
   [far, near].forEach((t) => { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); });
 
   const NX = 192, NY = 128, pos3 = new Float32Array((NX + 1) * (NY + 1) * 3), uvs = new Float32Array((NX + 1) * (NY + 1) * 2), idx = [];
@@ -82,7 +82,7 @@ async function start() {
       float box(vec2 uv, vec4 r){ vec2 d = max(r.xy - uv, uv - r.zw); return 1.0 - smoothstep(0.0, 0.0035, max(d.x, d.y)); }
       vec3 stock(vec3 c, float m){
         float l = dot(c, vec3(0.299, 0.587, 0.114));
-        float skin = smoothstep(0.02, 0.09, c.r - c.b) * smoothstep(0.14, 0.24, l);
+        float skin = smoothstep(0.15, 0.22, c.r - c.b) * smoothstep(0.14, 0.24, l);   // skin is far warmer than the cream floor (r-b ~0.27 vs ~0.08)
         vec3 s = vec3(0.022, 0.019, 0.021) + vec3(0.30, 0.285, 0.29) * pow(l, 1.15);
         return mix(c, s, m * skin);
       }
@@ -96,7 +96,9 @@ async function start() {
         // lift the guide out of the far plate (copy wall panelling from just above her) so she can "leave" as we walk on
         vec2 gc = vec2(0.4995, 0.4); vec2 gd = abs(vUv - gc) - vec2(0.034, 0.112);
         float m = 1.0 - smoothstep(0.0, 0.016, max(gd.x, gd.y));
-        vec4 p = texture2D(uFar, vUv + vec2(0.0, 0.15));
+        // above the floor line copy the end-wall panelling from above her; below it copy the cream floor from beneath her feet
+        float up = smoothstep(0.405, 0.43, vUv.y);
+        vec4 p = texture2D(uFar, vUv + vec2(0.0, mix(-0.065, 0.15, up)));
         a = mix(a, p, m * uPatch);
         vec4 b = texture2D(uNear, uq);
         b.rgb = stock(b.rgb, box(vUv, vec4(0.4802, 0.1400, 0.5188, 0.2281)));
@@ -204,9 +206,6 @@ async function start() {
     a.dataset.label = p.name + ' · ' + p.typeLabel; a.setAttribute('aria-label', p.name + ', ' + p.typeLabel);
     hotsEl.appendChild(a); return { el: a, px: f.px, pair: f.pair };
   });
-  const expl = document.createElement('a');   // the baked-in "Explore the gallery" link
-  expl.className = 'hot explore3d'; expl.href = base + 'portfolio.html'; expl.setAttribute('aria-label', 'Explore the gallery');
-  hotsEl.appendChild(expl); anchors.push({ el: expl, px: [1630, 1205, 1860, 1255], pair: -1, plain: true });
 
   const v = new THREE.Vector3();
   function projectBox(px) {
