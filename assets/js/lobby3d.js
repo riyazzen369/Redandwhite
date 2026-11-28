@@ -13,6 +13,7 @@
    (DeviceOrientation; iOS asks permission through the "Tilt to look" button). If WebGL or this module fails, lobby.js takes over. */
 import * as THREE from '../vendor/three.module.min.js';
 import { buildHall } from './hall3d.js?v=2';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 const S = window.SITE, base = window.SITE_BASE || '';
 const $ = (id) => document.getElementById(id);
@@ -199,12 +200,53 @@ async function start() {
     reflection.scale.set(wUnits, -MAYLA_H, 1); reflection.position.set(x, FLOORY - MAYLA_H / 2, -M.z);
     const sw = 0.075 + 0.02 * M.w; shadow.scale.set(sw, sw * 0.55, 1); shadow.position.set(x, FLOORY + 0.0006, -M.z);
     // the tablet pops up in front of her (springy), only while she faces you
+    if (gm) { mayla.visible = false; reflection.visible = false; tablet.visible = false; gm.step(dt, spd); return; }
     const tv = M.tablet > 0.01 && shown === 'front' && M.pivot >= 1; tablet.visible = tv;
     if (tv) {
       const t = M.tablet, c1 = 1.70158, k = 1 + (c1 + 1) * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2), tw = MAYLA_H * 0.26 * k;
       tablet.scale.set(tw, tw, 1); tablet.rotation.x = -0.3;
       tablet.position.set(0.004, FLOORY + MAYLA_H * 0.40 + Math.sin(time * 2.2) * 0.0012, -(M.z - 0.006));
     }
+  }
+
+  /* ---------- MAYLA as a real rigged 3D model (assets/models/mayla.glb); the photo puppet above is the fallback ---------- */
+  let gm = null;
+  async function loadGlbMayla() {
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=1', res, undefined, rej));
+    const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
+    const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
+    root.traverse((o) => {
+      if (!o.isMesh) return; o.frustumCulled = false; const m = o.material; if (m.map) m.map.anisotropy = aniso;
+      if (m.name === 'TabletScreen') return;
+      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.18); m.needsUpdate = true;
+    });
+    const mixer = new THREE.AnimationMixer(root), act = {};
+    gltf.animations.forEach((c) => { act[c.name] = mixer.clipAction(c); });
+    ['Welcome', 'TabletShow'].forEach((n) => { if (act[n]) { act[n].setLoop(THREE.LoopOnce, 1); act[n].clampWhenFinished = true; } });
+    const key = new THREE.PointLight(0xffe9d2, 0.7, 0.9, 1.6); holder.add(key); key.position.set(0.05, 0.18, 0.25);        // a soft warm key light that travels with her
+    scene.add(holder);
+    const g = { holder, mixer, act, cur: null, curFace: null, yaw: 0, key };
+    g.play = (name) => {
+      if (g.cur === name || !act[name]) return;
+      const next = act[name], prev = act[g.cur], nf = act[name + '_face'], pf = act[g.curFace];
+      next.reset().setEffectiveWeight(1).fadeIn(0.3).play(); if (prev) prev.fadeOut(0.3);
+      if (nf) { nf.reset().fadeIn(0.2).play(); } if (pf && pf !== nf) pf.fadeOut(0.2);
+      g.cur = name; g.curFace = nf ? name + '_face' : null;
+    };
+    g.step = (dt, spd) => {
+      let want = 'Idle';
+      if (spd > 0.03) want = 'Walk';
+      else if (seq.phase === 'welcome') want = 'Welcome';
+      else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
+      else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
+      g.play(want);
+      const ts = want === 'Walk' ? clamp(spd / 0.14, 0.55, 1.7) : 1;                          // feet follow the ground speed
+      mixer.update(dt * ts);
+      const yawT = M.side === 'back' ? Math.PI : 0; let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      g.yaw += d * (1 - Math.exp(-dt * 5)); holder.rotation.y = g.yaw;
+      holder.position.set(0, FLOORY, -M.z);
+    };
+    return g;
   }
 
   /* ---------- state ---------- */
@@ -594,6 +636,7 @@ async function start() {
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
+  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
   // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
   const gd = $('glassdoor');
@@ -606,5 +649,5 @@ async function start() {
     setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 3200);
   }
   wake();
-  window.RWLobby = { walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
+  window.RWLobby = { get gm() { return gm; }, walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
 }
