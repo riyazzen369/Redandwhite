@@ -470,9 +470,9 @@ async function start() {
   }
   // what Layla says about the projects as you walk past them (names come from data.js)
   const TALK = [
-    { at: 0.3, hold: 5400, done: false, html: () => `On the left, our ${nm('menswear-store-trichy')} in Trichy. On the right, the ${nm('villa-living-tv-unit')}.` },
-    { at: 1.35, hold: 4800, done: false, html: () => `Next, the ${nm('food-court')}, and a ${nm('walk-in-wardrobe')}.` },
-    { at: 2.25, hold: 4800, done: false, html: () => `Then the ${nm('ice-cream-hub')}, and a ${nm('olive-bedroom')}.` },
+    { at: 0.3, hold: 5400, done: false, html: () => `On the left, ${nm('menswear-store-trichy')} in Trichy. On the right, ${nm('villa-living-tv-unit')}.` },
+    { at: 1.35, hold: 4800, done: false, html: () => `Next, the ${nm('food-court')}, and ${nm('walk-in-wardrobe')}.` },
+    { at: 2.25, hold: 4800, done: false, html: () => `Then the ${nm('ice-cream-hub')}, and ${nm('olive-bedroom')}.` },
   ];
   let endTalked = false;
   function talkStep(now) {
