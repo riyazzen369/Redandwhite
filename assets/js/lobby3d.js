@@ -304,7 +304,7 @@ async function start() {
 
   /* ---------- state ---------- */
   const SAY = [                                      // short hints in the bottom bar (Layla's spoken lines appear above her head)
-    'Scroll or press Auto-walk and I will walk with you.',
+    'Swipe up to ride with me, or swipe sideways to look all around.',
     'Tap a frame to look inside a project.',
     'Tap a frame to explore it.',
     'You reached the end. Start your free project with us!',
@@ -328,16 +328,20 @@ async function start() {
   const HFOV = 2 * Math.atan((W / 2) / F), VFOV = 2 * Math.atan((H / 2) / F), IMG_ASPECT = W / H;
   function resize() {
     W_ = lobby.clientWidth; H_ = lobby.clientHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.75 : 2)); renderer.setSize(W_, H_, false); if (hall) hall.mirror.size(renderer.domElement.width, renderer.domElement.height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.5 : 2)); renderer.setSize(W_, H_, false);
+    if (hall) { hall.mirror.scale = W_ < 700 ? 0.4 : 0.5; hall.mirror.size(renderer.domElement.width, renderer.domElement.height); }      // phones: a lighter floor mirror keeps the glide smooth
     const a = W_ / H_; camera.aspect = a; lobby.classList.toggle('portrait', a < 1.05);
     // ultra-wide render: fit the width on wide screens, the height on mid screens, and in portrait show ~26 degrees of the hall (cream above and below)
     // portrait: the hall band fills ~62% of the screen height (the centre aisle, end wall and Mayla), project chips replace the off-screen side frames
     const fv = a >= IMG_ASPECT ? 2 * Math.atan(Math.tan(HFOV / 2) / a) : a >= 1 ? VFOV : 2 * Math.atan(Math.tan(VFOV / 2) / 0.62);
     camera.userData.baseFov = fv * 180 / Math.PI * (hall ? 1.12 : 1);
+    // real 3D hall on a phone / portrait screen: a ~44 degree horizontal view so the three nearest frame pairs (all six frames) are on screen at the start
+    if (hall && a < 1.05) camera.userData.baseFov = clamp(2 * Math.atan(Math.tan(22 * Math.PI / 180) / a) * 180 / Math.PI, 52, 100);
     camera.updateProjectionMatrix(); wake();
   }
   window.addEventListener('resize', resize);
   const maxYaw = () => {
+    if (hall) return Infinity;                                  // the real 3D hall can be looked at all the way round (360 degrees)
     const viewH = 2 * Math.atan(Math.tan(camera.userData.baseFov * Math.PI / 360) * camera.aspect);
     return Math.max(0, (HFOV - viewH) / 2) * 0.8;
   };
@@ -422,7 +426,8 @@ async function start() {
   }
   function sayHide() { sayOn = false; msay.classList.remove('on'); }
   let cine = 0;                                  // 0..1 slow cinematic push-in while Layla welcomes you
-  const wz = () => (innerWidth >= 900 ? 0.85 : 1.35);   // where Layla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
+  const lead = () => ((hall && W_ < H_) ? 0.46 : 1.7);      // how far ahead of you she rides in free mode (phones: close to the screen)
+  const wz = () => (innerWidth >= 900 ? 0.85 : 0.36);          // phones: she rides right up to the screen   // where Layla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
   const seq = { phase: 'doors', t0: 0 };         // doors -> walkin -> welcome -> tablet -> pop -> free
   const review = { on: false, pauseUntil: 0 };
   function showPop(mode) {
@@ -478,7 +483,7 @@ async function start() {
   function cutToStart(then) {
     if (cutting) return; cutting = true;
     cutEl.classList.add('on'); review.pauseUntil = performance.now() + 1500;
-    setTimeout(() => { pos = 0; target = 0; M.z = 1.7; M.lastZ = 1.7; wake(); if (then) then(); setTimeout(() => { cutEl.classList.remove('on'); cutting = false; }, 120); }, 380);
+    setTimeout(() => { pos = 0; target = 0; M.z = lead(); M.lastZ = M.z; wake(); if (then) then(); setTimeout(() => { cutEl.classList.remove('on'); cutting = false; }, 120); }, 380);
   }
   function startReview() {                       // "review the designs with me": a slow walk to the end, talking about each project
     const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
@@ -507,6 +512,8 @@ async function start() {
     if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); busy = true; }
     if (auto) { if (nowMs >= review.pauseUntil) target += 0.17 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Layla talks about a project
     if (Math.abs(fling) > 0.01) { target += fling * dt; fling *= Math.pow(0.05, dt); busy = true; } else fling = 0;
+    if (Math.abs(yawFling) > 0.03 && !dragging) { dragYaw += yawFling * dt; yawFling *= Math.pow(0.02, dt); busy = true; } else if (!dragging) yawFling = 0;    // the turn keeps gliding after you let go
+    if (hall && !dragging) { if (dragYaw > Math.PI) dragYaw -= Math.PI * 2; else if (dragYaw < -Math.PI) dragYaw += Math.PI * 2; }
     target = clamp(target, 0, ZMAX);
 
     const prev = pos, k = reduce ? 1 : 1 - Math.exp(-dt * 5.5);
@@ -518,7 +525,8 @@ async function start() {
     cine += ((inSeq && seq.phase !== 'doors' ? 1 : 0) - cine) * Math.min(1, dt * 0.9);
     if (inSeq) seqStep(nowMs, dt);
     else {
-      const zT = clamp(pos + 1.7, 1.7, 4.55);
+      const LEAD = lead();
+      const zT = clamp(pos + LEAD, LEAD, 4.55);
       M.z += (zT - M.z) * (1 - Math.exp(-dt * 1.6));
       faceSide(pos < 0.12 || pos > ZMAX - 0.12 || (gm && speed < -0.04) ? 'front' : 'back');   // she faces the way she is riding: toward you when you scroll back
       M.tablet += (0 - M.tablet) * Math.min(1, dt * 4);
@@ -546,7 +554,7 @@ async function start() {
     const sway = reduce ? 0 : Math.sin(pos * 13) * 0.006 * clamp(Math.abs(speed) * 2, 0, 1);
     camera.fov = (camera.userData.baseFov || 20) * (1 - cine * 0.06) + (reduce ? 0 : clamp(Math.abs(speed), 0, 1.2) * 0.9);
     camera.position.set(parX * (gyroOn ? 0.14 : hall ? 0.085 : 0.05), parY * (hall ? 0.05 : 0.03) + sway, -pos);
-    camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12) - (hall && W_ < H_ ? 0.075 : 0), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
+    camera.rotation.set(-parY * 0.012 + clamp(-gyroPitch * 0.5, -0.12, 0.12) - (hall && W_ < H_ ? 0.13 : 0), yaw - parX * (gyroOn ? 0.02 : 0.018), sway * 1.5, 'YXZ');
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     mat.uniforms.uGlow.value = smooth(2.2, 3.0, pos) * 0.6;
     if (hall) { hall.update(clock, camera); hall.mirror.render(renderer, scene, camera); reflection.visible = false; }
@@ -566,10 +574,10 @@ async function start() {
   /* ---------- input: continuous walking ---------- */
   const locked = () => document.body.classList.contains('player-open');
   const REACH = 2.1;                       // dragging one screen height walks this far
-  let dragging = false, axis = '', sx = 0, sy = 0, sTarget = 0, sYaw = 0, vy = 0, ly = 0, lt = 0;
+  let dragging = false, axis = '', sx = 0, sy = 0, sTarget = 0, sYaw = 0, vy = 0, ly = 0, lt = 0, yawV = 0, lyaw = 0, lyt = 0, yawFling = 0;
   lobby.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button,input,.topbar,.guide,.walkbar,.endcta .btn')) return;
-    dragging = true; axis = ''; sx = e.clientX; sy = e.clientY; sTarget = target; sYaw = dragYaw; moved = 0; fling = 0; vy = 0; ly = e.clientY; lt = performance.now();
+    dragging = true; axis = ''; sx = e.clientX; sy = e.clientY; sTarget = target; sYaw = dragYaw; moved = 0; fling = 0; vy = 0; ly = e.clientY; lt = performance.now(); yawFling = 0; yawV = 0; lyaw = dragYaw; lyt = lt;
     auto && setAuto(false);
   });
   window.addEventListener('pointermove', (e) => {
@@ -581,11 +589,18 @@ async function start() {
       target = clamp(sTarget - dy / H_ * REACH, 0, ZMAX); endIntro();
       const t = performance.now(); if (t - lt > 16) { vy = vy * .6 + ((e.clientY - ly) / (t - lt)) * .4; ly = e.clientY; lt = t; }
       markUsed(); wake();
-    } else if (axis === 'x') { const m = maxYaw(); dragYaw = clamp(sYaw + dx / W_ * (m * 2.2), -m, m); wake(); }
+    } else if (axis === 'x') {
+      if (hall) {                                               // swipe sideways: turn on the spot, all the way round, with inertia
+        dragYaw = sYaw + dx / Math.max(W_, 320) * 2.9; endIntro(); markUsed();
+        const t = performance.now(); if (t - lyt > 16) { yawV = yawV * .55 + ((dragYaw - lyaw) / ((t - lyt) / 1000)) * .45; lyaw = dragYaw; lyt = t; }
+      } else { const m = maxYaw(); dragYaw = clamp(sYaw + dx / W_ * (m * 2.2), -m, m); }
+      wake();
+    }
   });
   const release = () => {
     if (!dragging) return; dragging = false;
     if (axis === 'y' && performance.now() - lt < 90) fling = clamp(-vy * 1000 / H_ * REACH * 0.9, -2, 2);
+    if (axis === 'x' && hall && performance.now() - lyt < 90) yawFling = clamp(yawV, -4.5, 4.5);
     wake();
   };
   window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
@@ -602,9 +617,9 @@ async function start() {
     const t = document.activeElement && document.activeElement.tagName;
     if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
     if (KEYS[e.key]) { keyDir = KEYS[e.key]; wake(); e.preventDefault(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'a' || e.key === 'd') { const m = maxYaw(); dragYaw = clamp(dragYaw + (e.key === 'ArrowLeft' || e.key === 'a' ? .05 : -.05), -m, m); wake(); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'a' || e.key === 'd') { const m = maxYaw(); dragYaw = clamp(dragYaw + (e.key === 'ArrowLeft' || e.key === 'a' ? .07 : -.07), -m, m); wake(); e.preventDefault(); }
     else if (e.key === 'Home') { walkTo(0); e.preventDefault(); } else if (e.key === 'End') { walkTo(ZMAX); e.preventDefault(); }
-    else if (e.key === ' ' && t !== 'BUTTON' && t !== 'A') { setAuto(!auto); e.preventDefault(); }
+    else if (e.key === ' ' && t !== 'BUTTON' && t !== 'A') { e.preventDefault(); }          // auto-walk was removed: you walk and look yourself
   });
   document.addEventListener('keyup', (e) => { if (KEYS[e.key]) { keyDir = 0; } });
 
@@ -687,7 +702,7 @@ async function start() {
   const m0 = /stop=(\d)/.exec(location.hash);
   const start0 = m0 ? [0, 0, 1.3, 2.3, ZMAX][clamp(+m0[1], 1, 4)] : 0;    // #stop=1..4 comes from "Back to the lobby" in a walkthrough
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
-  if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
+  if (start0) { seq.phase = 'free'; M.z = clamp(start0 + lead(), lead(), 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
   if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Layla unavailable, using the photo guide', e); gm = null; } }
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);

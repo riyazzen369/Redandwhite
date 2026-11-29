@@ -113,7 +113,7 @@ layout({
       <button class="wb" id="gyrobtn" type="button" aria-pressed="false" hidden>Tilt to look</button>
     </div>
     <p class="stoplabel" id="stoplabel" aria-live="polite">Entrance</p>
-    <p class="hinttxt" id="hint">Drag up or scroll to walk <span class="touchonly">· move your phone to look around</span></p>
+    <p class="hinttxt" id="hint">Swipe up or down to walk <span class="touchonly">· swipe sideways to look all around</span><span class="mouseonly"> · drag sideways to look around</span></p>
   </div>
   <div class="intro" id="intro"><p class="k">${esc(S.studio.introTitle)}</p><span class="rule"></span><h1>${esc(S.studio.introSub).replace('Interior Design', '<span class="hl">Interior Design</span>').replace('Modern Living', '<span class="hl2">Modern Living</span>')}</h1><span class="rule"></span><p class="lines">${S.studio.introLines.map((l) => `<span>${esc(l)}</span>`).join('')}</p></div>
   <p class="panhint" id="panhint" aria-hidden="true">Drag to look around</p>

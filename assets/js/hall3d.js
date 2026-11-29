@@ -152,6 +152,28 @@ export async function buildHall(T, o) {
   const spot = quad(0.9, 0.7, addBlend({ map: glowTex, color: 0xffd9a8, opacity: 0.35 })); spot.position.set(0, 0.12, -ZE + 0.02); add(spot);
   const baseGlow = quad(HW * 2, 0.03, addBlend({ map: stripTex, color: 0xffe2b8, opacity: 0.8 })); baseGlow.position.set(0, FY + 0.012, -ZE + 0.003); add(baseGlow);
 
+  /* ---------- the entrance wall behind the visitor (seen when you turn all the way round): wine velvet, a glass double door, the studio sign ---------- */
+  {
+    const ent = new T.Group(); ent.rotation.y = Math.PI; ent.position.set(0, 0, Z0 - 0.002); group.add(ent);       // local +z points back into the hall, toward the viewer
+    const put = (m, x, y, z) => { m.position.set(x, y, z); ent.add(m); return m; };
+    put(quad(HW * 2, WH, basic({ map: eTex, fog: true })), 0, FY + WH / 2, 0);
+    const bronze = basic({ color: 0x3a2a1f, fog: true }), dw = 0.30, dh = 0.34;
+    put(quad(dw + 0.016, dh + 0.01, bronze), 0, FY + dh / 2, 0.001);
+    const doorT = canvasTex(256, 256, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#fbf6ec'); gr.addColorStop(0.6, '#e8f0f2'); gr.addColorStop(1, '#cfe0e8'); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(W * 0.12, 0, W * 0.05, H); g.fillRect(W * 0.62, 0, W * 0.03, H); });
+    put(quad(dw, dh, basic({ map: doorT, fog: false })), 0, FY + dh / 2, 0.002);
+    put(quad(0.003, dh, bronze), 0, FY + dh / 2, 0.003);
+    [-1, 1].forEach((s) => put(quad(0.004, 0.07, basic({ color: 0xd2cabd, fog: true })), s * 0.016, FY + 0.17, 0.004));
+    const signT = canvasTex(1024, 192, (g, W, H) => {
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f1d386'; if ('letterSpacing' in g) g.letterSpacing = '16px';
+      g.font = '400 70px Jost, Inter, Arial, sans-serif'; g.fillText('THE RED AND WHITE', W / 2, H * 0.40);
+      g.fillStyle = '#e7c46f'; g.font = '400 36px Jost, Inter, Arial, sans-serif'; if ('letterSpacing' in g) g.letterSpacing = '24px'; g.fillText('DESIGN STUDIO', W / 2, H * 0.78);
+    });
+    put(quad(0.5, 0.094, basic({ map: signT, transparent: true, fog: true })), 0, FY + dh + 0.075, 0.004);
+    put(quad(0.6, 0.42, addBlend({ map: glowTex, color: 0xffd9a8, opacity: 0.34 })), 0, FY + dh * 0.62, 0.006);
+    [-0.34, 0.34].forEach((x) => put(quad(0.26, 0.4, addBlend({ map: glowTex, color: 0xffc98a, opacity: 0.3 })), x, FY + 0.22, 0.006));
+    put(quad(HW * 2, 0.03, addBlend({ map: stripTex, color: 0xffe2b8, opacity: 0.7 })), 0, FY + 0.012, 0.004);
+  }
+
   /* ---------- wall sconces (warm light pools on the panelled wall) ---------- */
   [-0.9, -2.3, -3.7, -5.1].forEach((z) => {
     const sc = new T.Mesh(new T.BoxGeometry(0.008, 0.05, 0.016), basic({ color: 0xfff1d8, fog: false })); sc.position.set(-HW + 0.006, 0.13, z); add(sc);
@@ -211,7 +233,7 @@ export async function buildHall(T, o) {
   /* ---------- lights for the frames ---------- */
   const hemi = new T.HemisphereLight(0xfff1de, 0x6b2a30, 1.55), sun = new T.DirectionalLight(0xffe6c8, 1.9); sun.position.set(-0.6, 1.2, 1.0);
   group.add(hemi, sun, sun.target);
-  const lamp = new T.PointLight(0xffe2c0, 2.2, 1.6, 1.6); group.add(lamp);
+  const lamp = new T.PointLight(0xffe2c0, 1.5, 1.6, 1.6); group.add(lamp);
 
   /* ---------- planar mirror for the floor ---------- */
   const mirror = { on: true, scale: 0.5 };
@@ -236,7 +258,7 @@ export async function buildHall(T, o) {
   function update(t, camera) {
     laserCore.opacity = 0.84 + 0.1 * Math.sin(t * 2.1); laserGlow.opacity = 0.23 + 0.05 * Math.sin(t * 2.1 + 1);
     floorMat.uniforms.uTime.value = t;
-    lamp.position.set(camera.position.x * 0.5, 0.05, camera.position.z - 0.5);
+    lamp.position.set(camera.position.x * 0.5, 0.05, camera.position.z + 0.12);
     const a = dust.geometry.attributes.position;
     for (let i = 0; i < NDUST; i++) { a.array[i * 3 + 1] = dpos[i * 3 + 1] + Math.sin(t * 0.25 + dseed[i]) * 0.012; a.array[i * 3] = dpos[i * 3] + Math.cos(t * 0.19 + dseed[i] * 1.7) * 0.01; }
     a.needsUpdate = true;

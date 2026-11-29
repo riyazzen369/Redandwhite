@@ -450,3 +450,12 @@ body.is-page .topbar .icon-btn{color:var(--text)}
 .footer{background:linear-gradient(180deg,#5a0b16,#3b0710)}
 .eyebrow,.mark{color:var(--accent)}
 .topbar .mark{color:var(--ivory)}body.is-page .topbar .mark{color:var(--accent)}
+
+/* =====================================================================
+   MOBILE FLOW: you steer with your finger (swipe up/down = walk, swipe sideways = look all the way round); no auto-walk
+   ===================================================================== */
+.lobby{touch-action:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#walkplay{display:none!important}
+.walkbar{justify-content:center}
+.hinttxt .mouseonly{display:none}
+@media (hover:hover) and (pointer:fine){.hinttxt .touchonly{display:none}.hinttxt .mouseonly{display:inline}}
