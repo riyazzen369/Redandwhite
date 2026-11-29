@@ -114,7 +114,7 @@ layout({
       <button class="wb" id="gyrobtn" type="button" aria-pressed="false" hidden>Tilt to look</button>
     </div>
     <p class="stoplabel" id="stoplabel" aria-live="polite">Entrance</p>
-    <p class="hinttxt" id="hint">Drag or slide <b>up / down</b> to walk &nbsp;·&nbsp; drag or slide <b>sideways</b> to look 360&deg; and explore the store</p>
+    <p class="hinttxt" id="hint">Drag or slide <b>up / down</b> to walk &nbsp;·&nbsp; <span class="hx">drag or slide </span><b>sideways</b> to look 360&deg;<span class="hx"> and explore the store</span></p>
     <div class="hudcta" id="hudcta"><a class="hc hc-ghost" href="portfolio.html">Explore the 6 designs</a><a class="hc hc-red" href="contact.html#book">Create my dream design</a></div>
   </div>
   <div class="intro" id="intro"><p class="k">${esc(S.studio.introTitle)}</p><span class="rule"></span><h1>${esc(S.studio.introSub).replace('Interior Design', '<span class="hl">Interior Design</span>').replace('Modern Living', '<span class="hl2">Modern Living</span>')}</h1><span class="rule"></span><p class="lines">${S.studio.introLines.map((l) => `<span>${esc(l)}</span>`).join('')}</p></div>
