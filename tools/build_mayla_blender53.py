@@ -1690,7 +1690,7 @@ def anim_walk(rig, head, shoes, n=33):
             ball = Vector(bpos(s + 'ToeBase')); ankle = A0.copy()
             ft_side = sc[sc[:, 0] * sx > 0]
             heel = Vector(ft_side[np.argmin(ft_side[:, 2] - 0.0 * ft_side[:, 1])]) if False else Vector((ankle.x, ft_side[ft_side[:, 2] < 0.01][:, 1].max(), 0.0))
-            ycon, yoff = -0.20, 0.20                     # contact in front, toe-off behind (relative to rest)
+            ycon, yoff = -0.33, 0.33                     # contact in front, toe-off behind (relative to rest)
             xcon = -sx * 0.008                            # land just past the centre line (catwalk cross)
             dxr = xcon - ankle.x
             if u < 0.6:                                   # stance: ground point moves back at walking speed

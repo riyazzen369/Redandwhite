@@ -27,27 +27,54 @@ export async function buildHall(T, o) {
     g.putImageData(d, 0, 0);
   });
   const marbleTex = canvasTex(1024, 1024, (g, W, H) => {
-    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#ece3d6'); bg.addColorStop(0.5, '#e4d9ca'); bg.addColorStop(1, '#efe7da'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * H, r = 90 + rnd() * 230, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(190,170,150,${0.10 + rnd() * 0.10})`); gr.addColorStop(1, 'rgba(190,170,150,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    // warm taupe-greige polished marble, as in the render: soft clouds of lighter and darker stone, fine brown veining
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#cbbdb0'); bg.addColorStop(0.35, '#c2b3a6'); bg.addColorStop(0.7, '#d0c3b6'); bg.addColorStop(1, '#c6b8ab'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * W, y = rnd() * H, r = 80 + rnd() * 280, lite = rnd() < 0.5, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const c = lite ? '240,230,218' : '140,116,100'; gr.addColorStop(0, `rgba(${c},${lite ? 0.12 + rnd() * 0.12 : 0.08 + rnd() * 0.10})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
     g.lineCap = 'round';
-    for (let i = 0; i < 70; i++) {                                       // veins
+    for (let i = 0; i < 110; i++) {                                      // veins: mostly dark taupe, some pale
       let x = rnd() * W, y = rnd() * H, a = rnd() * 6.28; g.beginPath(); g.moveTo(x, y);
-      const n = 6 + (rnd() * 10 | 0); for (let k = 0; k < n; k++) { a += (rnd() - 0.5) * 1.1; x += Math.cos(a) * (30 + rnd() * 60); y += Math.sin(a) * (30 + rnd() * 60); g.lineTo(x, y); }
-      g.strokeStyle = `rgba(${110 + (rnd() * 40 | 0)},${95 + (rnd() * 30 | 0)},${85 + (rnd() * 30 | 0)},${0.05 + rnd() * 0.14})`; g.lineWidth = 0.6 + rnd() * 2.4; g.stroke();
+      const n = 6 + (rnd() * 12 | 0); for (let k = 0; k < n; k++) { a += (rnd() - 0.5) * 1.0; x += Math.cos(a) * (26 + rnd() * 70); y += Math.sin(a) * (26 + rnd() * 70); g.lineTo(x, y); }
+      const pale = rnd() < 0.3;
+      g.strokeStyle = pale ? `rgba(246,240,230,${0.10 + rnd() * 0.22})` : `rgba(${105 + (rnd() * 30 | 0)},${88 + (rnd() * 24 | 0)},${78 + (rnd() * 24 | 0)},${0.06 + rnd() * 0.20})`; g.lineWidth = 0.5 + rnd() * 2.6; g.stroke();
     }
   }, [2, 14]);
   const panelTex = canvasTex(512, 512, (g, W, H) => {
-    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#d9cdbb'); bg.addColorStop(0.18, '#efe6d6'); bg.addColorStop(0.7, '#f4ecde'); bg.addColorStop(1, '#e2d6c3'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(150,120,90,0.55)'; g.lineWidth = 3; g.strokeRect(40, 64, W - 80, H - 128);
-    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2; g.strokeRect(46, 70, W - 92, H - 140);
-    g.strokeStyle = 'rgba(150,120,90,0.35)'; g.lineWidth = 2; g.strokeRect(78, 104, W - 156, H - 208);
-    g.fillStyle = 'rgba(120,90,60,0.18)'; g.fillRect(0, H - 34, W, 34);                          // skirting
-  }, [LEN / 0.55, 1]);
-  const skyTex = canvasTex(1024, 256, (g, W, H) => {
-    const sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, '#bfdcef'); sk.addColorStop(0.5, '#e8f1f2'); sk.addColorStop(0.56, '#9cc4d6'); sk.addColorStop(1, '#6fa6c0'); g.fillStyle = sk; g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 40; i++) { const x = rnd() * W, w = 14 + rnd() * 40, h = 20 + rnd() * 70; g.fillStyle = `rgba(${150 + (rnd() * 40 | 0)},${170 + (rnd() * 30 | 0)},${185 + (rnd() * 30 | 0)},0.55)`; g.fillRect(x, H * 0.56 - h, w, h); }
-    g.fillStyle = 'rgba(255,255,255,0.35)'; for (let i = 0; i < 6; i++) g.fillRect(rnd() * W, H * 0.56 + 6 + rnd() * 60, 60 + rnd() * 120, 2);
-  }, [LEN / 1.4, 1]);
+    // smooth warm-greige stone/plaster wall in large panels (as in the render), cooler and darker toward the ceiling
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#bdb0a2'); bg.addColorStop(0.22, '#d3c8bb'); bg.addColorStop(0.65, '#ddd3c6'); bg.addColorStop(1, '#cfc3b5'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 30; i++) {
+      const x = rnd() * W, y = rnd() * H, r = 60 + rnd() * 190, lite = rnd() < 0.5, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const c = lite ? '246,240,230' : '150,128,110'; gr.addColorStop(0, `rgba(${c},${lite ? 0.14 : 0.10})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    g.fillStyle = 'rgba(95,76,62,0.36)'; g.fillRect(0, 0, 3, H); g.fillStyle = 'rgba(255,250,240,0.4)'; g.fillRect(3, 0, 2, H);   // panel joint
+    g.fillStyle = 'rgba(80,60,48,0.22)'; g.fillRect(0, 0, W, 16);                                                                       // shadow under the cove
+    g.fillStyle = 'rgba(96,78,64,0.30)'; g.fillRect(0, H - 40, W, 40); g.fillStyle = 'rgba(255,250,240,0.3)'; g.fillRect(0, H - 42, W, 2); // skirting
+  }, [LEN / 0.9, 1]);
+  const skyTex = canvasTex(1536, 512, (g, W, H) => {
+    // the view through the glass wall: blue sky, a bright coastal sea, a hazy city across the bay and rust-coloured cliffs
+    const hz = H * 0.5;
+    const sk = g.createLinearGradient(0, 0, 0, hz); sk.addColorStop(0, '#6fa9d8'); sk.addColorStop(0.55, '#a9d1ea'); sk.addColorStop(1, '#eaf3f3'); g.fillStyle = sk; g.fillRect(0, 0, W, hz);
+    const sun = g.createRadialGradient(W * 0.68, hz * 0.85, 0, W * 0.68, hz * 0.85, 360); sun.addColorStop(0, 'rgba(255,248,226,0.7)'); sun.addColorStop(1, 'rgba(255,248,226,0)'); g.fillStyle = sun; g.fillRect(0, 0, W, hz + 40);
+    for (let i = 0; i < 16; i++) { const x = rnd() * W, y = 20 + rnd() * hz * 0.6, w = 90 + rnd() * 200; g.fillStyle = `rgba(255,255,255,${0.16 + rnd() * 0.2})`; g.beginPath(); g.ellipse(x, y, w, 10 + rnd() * 16, 0, 0, 6.3); g.fill(); }
+    const sea = g.createLinearGradient(0, hz, 0, H); sea.addColorStop(0, '#9ccbe0'); sea.addColorStop(0.35, '#5d9bbd'); sea.addColorStop(1, '#2f6a93'); g.fillStyle = sea; g.fillRect(0, hz, W, H - hz);
+    for (let i = 0; i < 220; i++) { g.fillStyle = `rgba(255,255,255,${0.12 + rnd() * 0.35})`; g.fillRect(rnd() * W, hz + 4 + Math.pow(rnd(), 1.6) * (H - hz - 6), 14 + rnd() * 70, 1 + (rnd() * 2 | 0)); }
+    for (let i = 0; i < 70; i++) {                                                  // the city across the bay
+      const x = W * 0.30 + rnd() * W * 0.34, w = 8 + rnd() * 22, h = 16 + rnd() * 80 * (1 - Math.abs(x / W - 0.47) * 1.8);
+      g.fillStyle = `rgba(${150 + (rnd() * 26 | 0)},${166 + (rnd() * 24 | 0)},${186 + (rnd() * 22 | 0)},0.82)`; g.fillRect(x, hz - h, w, h + 3);
+      g.fillStyle = 'rgba(255,255,255,0.22)'; for (let y = hz - h + 4; y < hz - 3; y += 6) g.fillRect(x + 2, y, Math.max(2, w - 5), 1);
+    }
+    const cliff = (x0, x1, top, flip) => {                                         // rust cliffs with strata and green scrub
+      const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, e = flip ? 1 - t : t; pts.push([x0 + (x1 - x0) * t, hz - top * (0.35 + 0.65 * Math.pow(1 - Math.abs(2 * e - 1) * 0.0 - e, 0.7) * (0.7 + 0.5 * rnd()))]); }
+      const gr = g.createLinearGradient(0, hz - top, 0, hz + 30); gr.addColorStop(0, '#b99a72'); gr.addColorStop(0.5, '#93745a'); gr.addColorStop(1, '#6c5a46'); g.fillStyle = gr;
+      g.beginPath(); g.moveTo(x0, hz + 24); pts.forEach((p) => g.lineTo(p[0], p[1])); g.lineTo(x1, hz + 24); g.closePath(); g.fill();
+      for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(${70 + (rnd() * 50 | 0)},${52 + (rnd() * 30 | 0)},${40 + (rnd() * 20 | 0)},${0.12 + rnd() * 0.25})`; g.lineWidth = 1 + rnd() * 2; const x = x0 + rnd() * (x1 - x0), y = hz - top * rnd(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 20 + rnd() * 50, y + 4 + rnd() * 6); g.stroke(); }
+      for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(${96 + (rnd() * 30 | 0)},${112 + (rnd() * 26 | 0)},${66 + (rnd() * 20 | 0)},0.55)`; g.beginPath(); g.ellipse(x0 + rnd() * (x1 - x0), hz - top * (0.15 + rnd() * 0.6), 8 + rnd() * 18, 4 + rnd() * 8, 0, 0, 6.3); g.fill(); }
+    };
+    cliff(-20, W * 0.24, 150, false); cliff(W * 0.86, W + 20, 120, true);
+    for (let i = 0; i < 8; i++) { const x = W * (0.12 + rnd() * 0.7), y = hz + 14 + rnd() * (H - hz) * 0.5; g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(x, y, 14 + rnd() * 12, 3); g.fillRect(x + 4, y - 3, 6, 3); }
+  }, [LEN / 1.9, 1]);
   const glowTex = canvasTex(128, 128, (g, W) => { const gr = g.createRadialGradient(W / 2, W / 2, 0, W / 2, W / 2, W / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, W); });
   const stripTex = canvasTex(64, 16, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
   const beamTex = canvasTex(8, 128, (g, W, H) => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(255,240,205,0.55)'); gr.addColorStop(1, 'rgba(255,240,205,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); });
@@ -72,14 +99,18 @@ export async function buildHall(T, o) {
         r += texture2D(uMirror, q).rgb * 0.34;
         r += texture2D(uMirror, q + vec2(bl, 0.0)).rgb * 0.165; r += texture2D(uMirror, q - vec2(bl, 0.0)).rgb * 0.165;
         r += texture2D(uMirror, q + vec2(0.0, bl)).rgb * 0.165; r += texture2D(uMirror, q - vec2(0.0, bl)).rgb * 0.165;
-        float k = (0.14 + 0.40 * fres) * uMix;
-        vec3 c = mix(m * 0.97, r, k);
+        float k = (0.12 + 0.24 * fres) * uMix;                  // polished stone: a clear but bright mirror (too strong and the dark ceiling turns the floor black)
+        vec3 c = mix(m * 1.04, r, k);
         c += vec3(0.05, 0.03, 0.02) * smoothstep(-1.0, -5.0, vW.z) * 0.0;
         gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
       }`,
   });
   const floor = new T.Mesh(new T.PlaneGeometry(HW * 2, LEN), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(0, FY, (Z0 - ZE) / 2); add(floor);
-  [-0.19, 0.19].forEach((x) => { const s = quad(0.0045, LEN, basic({ color: 0xd9c7a2, transparent: true, opacity: 0.9, fog: true })); s.rotation.x = -Math.PI / 2; s.position.set(x, FY + 0.0004, (Z0 - ZE) / 2); add(s); });
+  [-0.19, 0.19].forEach((x) => {                                      // the darker bronze inlay bands that run the length of the aisle, with a fine pale edge
+    const band = quad(0.017, LEN, basic({ color: 0x8c796a, transparent: true, opacity: 0.62, fog: true })); band.rotation.x = -Math.PI / 2; band.position.set(x, FY + 0.0004, (Z0 - ZE) / 2); add(band);
+    [-1, 1].forEach((s) => { const e = quad(0.0018, LEN, basic({ color: 0xe9dcc4, transparent: true, opacity: 0.75, fog: true })); e.rotation.x = -Math.PI / 2; e.position.set(x + s * 0.0098, FY + 0.0006, (Z0 - ZE) / 2); add(e); });
+  });
 
   /* ---------- walls ---------- */
   const left = quad(LEN, WH, basic({ map: panelTex, fog: true })); left.rotation.y = Math.PI / 2; left.position.set(-HW, FY + WH / 2, (Z0 - ZE) / 2); add(left);
@@ -92,7 +123,7 @@ export async function buildHall(T, o) {
   /* ---------- ceiling: velvet, laser lines, cove lights, downlights ---------- */
   const cTex = velvet('#5c0d18', 512, 512, 40); cTex.repeat.set(2, LEN / 0.5); cTex.wrapS = cTex.wrapT = T.RepeatWrapping;
   const ceil = quad(HW * 2, LEN, basic({ map: cTex, fog: true })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, CY, (Z0 - ZE) / 2); add(ceil);
-  const laserCore = addBlend({ color: 0xff3a4c, opacity: 0.95 }), laserGlow = addBlend({ map: stripTex, color: 0xff2638, opacity: 0.34 });
+  const laserCore = addBlend({ color: 0xff3a4c, opacity: 0.9 }), laserGlow = addBlend({ map: stripTex, color: 0xff2638, opacity: 0.24 });
   const strip = (x1, z1, x2, z2, w, mat) => {            // a flat strip on the ceiling from (x1,z1) to (x2,z2), facing down
     const len = Math.hypot(x2 - x1, z2 - z1), pivot = new T.Object3D(), m = quad(len, w, mat); m.rotation.x = Math.PI / 2; pivot.add(m);
     pivot.position.set((x1 + x2) / 2, CY - 0.0015, (z1 + z2) / 2); pivot.rotation.y = -Math.atan2(z2 - z1, x2 - x1); return pivot;
@@ -138,8 +169,8 @@ export async function buildHall(T, o) {
   /* ---------- the six portal frames ---------- */
   const OW = 0.215, OH = 0.27, BD = 0.034, DP = 0.036;                       // outer width/height, border, depth
   const PAIRZ = [1.35, 2.62, 4.25], FACE = 0.6, XC = 0.352;
-  const velvetFrame = velvet('#73121f', 256, 256, 18);
-  const frameMat = new T.MeshPhysicalMaterial({ map: velvetFrame, color: 0xffffff, roughness: 0.88, metalness: 0, sheen: 1, sheenColor: new T.Color(0xff6b7a), sheenRoughness: 0.55 });
+  const velvetFrame = velvet('#5f0c1a', 256, 256, 18);                          // deep wine velvet, as in the render
+  const frameMat = new T.MeshPhysicalMaterial({ map: velvetFrame, color: 0xffffff, roughness: 0.9, metalness: 0, sheen: 1, sheenColor: new T.Color(0xff4f63), sheenRoughness: 0.5 });
   const innerMat = new T.MeshStandardMaterial({ color: 0x4a0a14, roughness: 1 });
   const tl = new T.TextureLoader();
   const loadTex = (u) => new Promise((res) => tl.load(base + u, (t) => { t.colorSpace = SRGB; t.anisotropy = aniso; res(t); }, undefined, () => res(null)));
@@ -160,7 +191,7 @@ export async function buildHall(T, o) {
     if (hero) { const ar = IW / IH, tr = hero.image.width / hero.image.height; hero.repeat.set(ar > tr ? 1 : ar / tr, ar > tr ? tr / ar : 1); hero.offset.set((1 - hero.repeat.x) / 2, (1 - hero.repeat.y) / 2); }
     pic.position.set(0, OH / 2, -DP / 2 + 0.006); g.add(pic);
     const sheen = quad(IW, IH, addBlend({ map: stripTex, color: 0xffffff, opacity: 0.08 })); sheen.position.set(0, OH / 2, DP / 2 - 0.004); sheen.rotation.z = 0.5; g.add(sheen);
-    const lz = DP / 2 + 0.0008, lw = 0.0042, glow = addBlend({ map: glowTex, color: 0xff2e42, opacity: 0.32 }), core = addBlend({ color: 0xff5a68, opacity: 0.95 });
+    const lz = DP / 2 + 0.0008, lw = 0.0042, glow = addBlend({ map: glowTex, color: 0xff2e42, opacity: 0.46 }), core = addBlend({ color: 0xff6a78, opacity: 0.98 });
     [[0, OH - BD, IW + 0.004, lw], [0, BD, IW + 0.004, lw], [-IW / 2, OH / 2, lw, IH], [IW / 2, OH / 2, lw, IH]].forEach(([x, y, w, h]) => {
       const c = quad(w, h, core); c.position.set(x, y, lz); g.add(c);
       const gl = quad(w > lw ? w + 0.02 : 0.026, h > lw ? h + 0.02 : 0.026, glow); gl.position.set(x, y, lz - 0.0004); g.add(gl);
@@ -203,7 +234,7 @@ export async function buildHall(T, o) {
 
   const tmpV = new T.Vector3();
   function update(t, camera) {
-    laserCore.opacity = 0.88 + 0.1 * Math.sin(t * 2.1); laserGlow.opacity = 0.32 + 0.06 * Math.sin(t * 2.1 + 1);
+    laserCore.opacity = 0.84 + 0.1 * Math.sin(t * 2.1); laserGlow.opacity = 0.23 + 0.05 * Math.sin(t * 2.1 + 1);
     floorMat.uniforms.uTime.value = t;
     lamp.position.set(camera.position.x * 0.5, 0.05, camera.position.z - 0.5);
     const a = dust.geometry.attributes.position;

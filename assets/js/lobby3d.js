@@ -104,7 +104,7 @@ async function start() {
   lobby.classList.add('gl-on');
   // the hall as real 3D geometry (hall3d.js). If it cannot be built, the lifted render above is used instead (add ?flat=1 to force it).
   let hall = null;
-  if (/[?&]hall3d=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
+  if (!/[?&]plate=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
   if (hall) { plateMesh.visible = false; scene.add(hall.group); scene.fog = new THREE.FogExp2(0xe6d8c6, 0.075); renderer.setClearColor(0xe6d8c6); lobby.classList.add('real3d'); }
 
   /* ---------- MAYLA: the guide, animated in 3D space ---------- */
@@ -179,7 +179,8 @@ async function start() {
   tablet.renderOrder = 4; tablet.visible = false; scene.add(tablet);
 
   const STRIDE = 0.24;                                           // ground covered per full walking cycle (two steps): a long, graceful catwalk stride
-  const M = { z: 4.45, side: 'front', fromSide: 'front', pivot: 1, phase: 0, w: 0, tablet: 0, lastZ: 4.45 };
+  const START_Z = 3.7;                                           // where she enters (the far end of the hall is at ~4.5): a shorter walk-in
+  const M = { z: START_Z, side: 'front', fromSide: 'front', pivot: 1, phase: 0, w: 0, tablet: 0, lastZ: START_Z };
   const setSide = (s) => { const v = VIEWS[s]; maylaMat.uniforms.uTex.value = v.tex; reflMat.uniforms.uTex.value = v.tex; [maylaMat, reflMat].forEach((m) => { m.uniforms.uHem.value = v.hem; m.uniforms.uSplit.value = v.split; }); };
   function faceSide(s) { if (s === M.side && M.pivot >= 1) return; if (s !== M.side) { M.fromSide = M.side; M.side = s; M.pivot = 0; } }
   function placeMayla(dt, time) {
@@ -210,9 +211,9 @@ async function start() {
   }
 
   /* ---------- MAYLA as a real rigged 3D model (assets/models/mayla.glb); the photo puppet above is the fallback ---------- */
-  let gm = null;
+  let gm = null; const WALK_V = 0.1106;
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=1', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=3', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
     const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
@@ -235,12 +236,16 @@ async function start() {
     };
     g.step = (dt, spd) => {
       let want = 'Idle';
-      if (spd > 0.03) want = 'Walk';
+      g.sp = (g.sp || 0) + (spd - (g.sp || 0)) * Math.min(1, dt * 7);            // smoothed ground speed (per-frame speed is noisy while scrolling)
+      const walking = g.cur === 'Walk' ? g.sp > 0.012 : g.sp > 0.03;             // start/stop thresholds differ so she never flickers between Walk and Idle
+      if (walking) want = 'Walk';
       else if (seq.phase === 'welcome') want = 'Welcome';
       else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
-      const ts = want === 'Walk' ? clamp(spd / 0.14, 0.55, 1.7) : 1;                          // feet follow the ground speed
+      // the baked Walk clip covers 0.1106 scene units of ground per second at 1x (measured from the planted foot), so the clip rate = speed / 0.0655: no foot sliding
+      g.ws = (g.ws === undefined ? 1 : g.ws) + ((want === 'Walk' ? clamp(g.sp / WALK_V, 0.45, 2.1) : 1) - (g.ws === undefined ? 1 : g.ws)) * Math.min(1, dt * 6);
+      const ts = want === 'Walk' ? g.ws : 1;
       mixer.update(dt * ts);
       const yawT = M.side === 'back' ? Math.PI : 0; let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.yaw += d * (1 - Math.exp(-dt * 5)); holder.rotation.y = g.yaw;
@@ -388,9 +393,9 @@ async function start() {
   }
   function seqStep(now, dt) {
     switch (seq.phase) {
-      case 'doors': M.z = 4.45; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
+      case 'doors': M.z = START_Z; M.lastZ = START_Z; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
       case 'walkin':
-        faceSide('front'); M.z = Math.max(wz(), M.z - 0.19 * dt);
+        faceSide('front'); M.z = Math.max(wz(), M.z - (gm ? 0.15 : 0.19) * dt);          // the 3D model walks at a believable pace
         if (M.z <= wz() + 1e-6) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
         break;
       case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
@@ -452,7 +457,7 @@ async function start() {
 
     const nowMs = performance.now();
     if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); busy = true; }
-    if (auto) { if (nowMs >= review.pauseUntil) target += 0.17 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Mayla talks about a project
+    if (auto) { if (nowMs >= review.pauseUntil) target += (gm ? 0.14 : 0.17) * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Mayla talks about a project
     if (Math.abs(fling) > 0.01) { target += fling * dt; fling *= Math.pow(0.05, dt); busy = true; } else fling = 0;
     target = clamp(target, 0, ZMAX);
 
@@ -621,7 +626,7 @@ async function start() {
 
   /* ---------- start: Mayla walks in ---------- */
   function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
-    seq.phase = 'walkin'; M.z = 4.45; M.lastZ = 4.45; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
+    seq.phase = 'walkin'; M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
     hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
     const el = intro; el.classList.remove('off'); el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     wake();
@@ -636,7 +641,7 @@ async function start() {
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
-  if (/[?&]glb=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
+  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
   // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
   const gd = $('glassdoor');
