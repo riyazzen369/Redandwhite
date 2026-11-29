@@ -147,8 +147,9 @@ export async function buildHall(T, o) {
   /* ---------- end wall: velvet drapes + the gold-framed art, lit by a spot ---------- */
   const eTex = velvet('#5e0e1b', 512, 256, 70); eTex.wrapS = T.RepeatWrapping; eTex.repeat.set(2, 1);
   const endWall = quad(HW * 2, WH, basic({ map: eTex, fog: true })); endWall.position.set(0, FY + WH / 2, -ZE); add(endWall);
-  const artTex = await new Promise((res) => new T.TextureLoader().load(base + 'assets/img/hall-art.jpg?v=1', (t) => { t.colorSpace = SRGB; t.anisotropy = aniso; res(t); }, undefined, () => res(null)));
-  if (artTex) { const art = quad(0.43, 0.352, basic({ map: artTex, fog: true })); art.position.set(0, 0.137, -ZE + 0.004); add(art); }
+  // the gold-framed art loads in the background (the hall appears at once, the picture fades in when it arrives)
+  const artMat = basic({ color: 0x5e0e1b, fog: true }); const art = quad(0.43, 0.352, artMat); art.position.set(0, 0.137, -ZE + 0.004); add(art);
+  new T.TextureLoader().load(base + 'assets/img/hall-art.jpg?v=1', (t) => { t.colorSpace = SRGB; t.anisotropy = aniso; artMat.map = t; artMat.color.set(0xffffff); artMat.needsUpdate = true; });
   const spot = quad(0.9, 0.7, addBlend({ map: glowTex, color: 0xffd9a8, opacity: 0.35 })); spot.position.set(0, 0.12, -ZE + 0.02); add(spot);
   const baseGlow = quad(HW * 2, 0.03, addBlend({ map: stripTex, color: 0xffe2b8, opacity: 0.8 })); baseGlow.position.set(0, FY + 0.012, -ZE + 0.003); add(baseGlow);
 
@@ -192,11 +193,11 @@ export async function buildHall(T, o) {
   const OW = 0.215, OH = 0.27, BD = 0.034, DP = 0.036;                       // outer width/height, border, depth
   const PAIRZ = [1.35, 2.62, 4.25], FACE = 0.6, XC = 0.352;
   const velvetFrame = velvet('#5f0c1a', 256, 256, 18);                          // deep wine velvet, as in the render
-  const frameMat = new T.MeshPhysicalMaterial({ map: velvetFrame, color: 0xffffff, roughness: 0.9, metalness: 0, sheen: 1, sheenColor: new T.Color(0xff4f63), sheenRoughness: 0.5 });
+  const frameMat = new T.MeshPhysicalMaterial({ map: velvetFrame, color: 0xffffff, roughness: 0.9, metalness: 0, sheen: 1, sheenColor: new T.Color(0xff4f63), sheenRoughness: 0.5, envMapIntensity: 0.3 });
   const innerMat = new T.MeshStandardMaterial({ color: 0x4a0a14, roughness: 1 });
   const tl = new T.TextureLoader();
   const loadTex = (u) => new Promise((res) => tl.load(base + u, (t) => { t.colorSpace = SRGB; t.anisotropy = aniso; res(t); }, undefined, () => res(null)));
-  const heroes = await Promise.all(projects.map((p) => (p.hero ? loadTex(p.hero) : Promise.resolve(null))));
+  const picMats = [];                                       // project pictures load in the background into the frames (small 720px versions first)
   const frames = [], IW = OW - 2 * BD, IH = OH - 2 * BD;
   const labelTex = (txt) => canvasTex(1024, 192, (g, W, H) => {
     g.font = '700 92px Jost, Inter, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -209,8 +210,7 @@ export async function buildHall(T, o) {
     const box = (w, h, d, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m || frameMat); b.position.set(x, y, z); g.add(b); return b; };
     box(OW, BD, DP, 0, OH - BD / 2, 0); box(OW, BD, DP, 0, BD / 2, 0); box(BD, IH, DP, -(OW / 2 - BD / 2), OH / 2, 0); box(BD, IH, DP, OW / 2 - BD / 2, OH / 2, 0);
     box(IW + 0.002, IH + 0.002, 0.004, 0, OH / 2, -DP / 2 + 0.003, innerMat);                              // back of the recess
-    const hero = heroes[i], pic = quad(IW, IH, basic({ map: hero || null, color: hero ? 0xffffff : 0xe9dccb, toneMapped: false, fog: false }));
-    if (hero) { const ar = IW / IH, tr = hero.image.width / hero.image.height; hero.repeat.set(ar > tr ? 1 : ar / tr, ar > tr ? tr / ar : 1); hero.offset.set((1 - hero.repeat.x) / 2, (1 - hero.repeat.y) / 2); }
+    const pic = quad(IW, IH, basic({ color: 0x8a1c28, toneMapped: false, fog: false })); picMats[i] = pic.material;
     pic.position.set(0, OH / 2, -DP / 2 + 0.006); g.add(pic);
     const sheen = quad(IW, IH, addBlend({ map: stripTex, color: 0xffffff, opacity: 0.08 })); sheen.position.set(0, OH / 2, DP / 2 - 0.004); sheen.rotation.z = 0.5; g.add(sheen);
     const lz = DP / 2 + 0.0008, lw = 0.0042, glow = addBlend({ map: glowTex, color: 0xff2e42, opacity: 0.46 }), core = addBlend({ color: 0xff6a78, opacity: 0.98 });
@@ -222,6 +222,15 @@ export async function buildHall(T, o) {
     const lab = quad(0.34, 0.34 * 192 / 1024, basic({ map: labelTex(p.floorName || p.name), transparent: true, depthWrite: false, fog: true }));
     lab.rotation.x = -Math.PI / 2; const nz = Math.cos(FACE), nx = -Math.sin(FACE) * side; lab.position.set(side * XC + nx * 0.22 - side * 0.0, FY + 0.0012, -z0 + nz * 0.22); group.add(lab);
     frames.push({ slug: p.slug, pair, group: g, local: [[-OW / 2, 0, DP / 2], [OW / 2, 0, DP / 2], [OW / 2, OH, DP / 2], [-OW / 2, OH, DP / 2]], lasers: [glow, core] });
+  });
+
+  projects.forEach((p, i) => {
+    if (!p.hero) return;
+    loadTex(p.hero.replace(/.jpg$/, '-m.jpg')).then((t) => t || loadTex(p.hero)).then((hero) => {
+      if (!hero) return; const m = picMats[i], ar = IW / IH, tr = hero.image.width / hero.image.height;
+      hero.repeat.set(ar > tr ? 1 : ar / tr, ar > tr ? tr / ar : 1); hero.offset.set((1 - hero.repeat.x) / 2, (1 - hero.repeat.y) / 2);
+      m.map = hero; m.color.set(0xffffff); m.needsUpdate = true;
+    });
   });
 
   /* ---------- dust in the light ---------- */

@@ -12,7 +12,7 @@
    easing and inertia. Looking around: drag sideways, arrow left/right, mouse parallax and, on phones, the gyroscope
    (DeviceOrientation; iOS asks permission through the "Tilt to look" button). If WebGL or this module fails, lobby.js takes over. */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildHall } from './hall3d.js?v=2';
+import { buildHall } from './hall3d.js?v=3';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 const S = window.SITE, base = window.SITE_BASE || '';
@@ -68,10 +68,13 @@ async function start() {
   const loader = new THREE.TextureLoader();
   const load = (u) => new Promise((res, rej) => loader.load(u, res, undefined, rej));
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const [plate, mFront, mBack] = await Promise.all([
-    load(base + 'assets/img/lobby-far.jpg?v=4'), load(base + 'assets/img/mayla-front.webp?v=1'), load(base + 'assets/img/mayla-back.webp?v=1'),
-  ]);
-  [plate, mFront, mBack].forEach((t) => { t.anisotropy = aniso; });
+  // nothing blocks the start: the flat render and the photo guide are only fetched if they are needed (fallbacks), everything else streams in behind the scene
+  const wantPlate = /[?&]plate=1/.test(location.search);
+  const plate = wantPlate ? loader.load(base + 'assets/img/lobby-far.jpg?v=4') : new THREE.Texture();
+  const mFront = new THREE.Texture(), mBack = new THREE.Texture();
+  plate.anisotropy = aniso;
+  let puppetLoaded = false;
+  function loadPuppet() { if (puppetLoaded) return; puppetLoaded = true; [[mFront, 'mayla-front'], [mBack, 'mayla-back']].forEach(([t, n]) => loader.load(base + 'assets/img/' + n + '.webp?v=1', (src) => { t.image = src.image; t.anisotropy = aniso; t.colorSpace = src.colorSpace; t.needsUpdate = true; })); }
 
   // the mesh runs past the bottom of the picture so the floor keeps going to the bottom of the screen (the last picture row is stretched)
   const PYMAX = H + 360, NX = 240, NY = 128, pos3 = new Float32Array((NX + 1) * (NY + 1) * 3), uvs = new Float32Array((NX + 1) * (NY + 1) * 2), exts = new Float32Array((NX + 1) * (NY + 1)), idx = [];
@@ -105,7 +108,8 @@ async function start() {
   // the hall as real 3D geometry (hall3d.js). If it cannot be built, the lifted render above is used instead (add ?flat=1 to force it).
   let hall = null;
   if (!/[?&]plate=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
-  if (hall) { plateMesh.visible = false; scene.add(hall.group); scene.fog = new THREE.FogExp2(0xe6d8c6, 0.075); renderer.setClearColor(0xe6d8c6); lobby.classList.add('real3d'); }
+  if (hall) { plateMesh.visible = false; scene.add(hall.group); scene.fog = new THREE.FogExp2(0xe6d8c6, 0.075); renderer.setClearColor(0xe6d8c6); lobby.classList.add('real3d');
+    try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(scene, 0.05, 0.05, 40).texture; pm.dispose(); } catch (e) { console.warn('no environment map', e); } }
 
   /* ---------- MAYLA: the guide, animated in 3D space ---------- */
   const MAYLA_H = 0.19;                                           // 1.7 m person in a hall that is 1 unit (~10 m) wide
@@ -202,6 +206,8 @@ async function start() {
     const sw = 0.075 + 0.02 * M.w; shadow.scale.set(sw, sw * 0.55, 1); shadow.position.set(x, FLOORY + 0.0006, -M.z);
     // the tablet pops up in front of her (springy), only while she faces you
     if (gm) { mayla.visible = false; reflection.visible = false; tablet.visible = false; gm.step(dt, spd); return; }
+    if (glbState === 'loading') { mayla.visible = false; reflection.visible = false; tablet.visible = false; return; }          // nobody on stage until the 3D Layla (or the photo guide) is ready
+    mayla.visible = true;
     const tv = M.tablet > 0.01 && shown === 'front' && M.pivot >= 1; tablet.visible = tv;
     if (tv) {
       const t = M.tablet, c1 = 1.70158, k = 1 + (c1 + 1) * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2), tw = MAYLA_H * 0.26 * k;
@@ -214,7 +220,7 @@ async function start() {
   /* the hoverboard: glossy crimson dog-bone body, two black wheels with silver rims, red wheel arches, black grip pads, glow strips. Built in metres, scaled by U (scene units per metre). */
   function buildHoverboard(U) {
     const group = new THREE.Group(), body = new THREE.Group(); group.add(body); body.scale.setScalar(U);
-    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8101f, roughness: 0.24, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0x2c0006, side: THREE.DoubleSide });
+    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8101f, roughness: 0.24, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0x2c0006, side: THREE.DoubleSide, envMapIntensity: 1.3 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x121214, roughness: 0.6, metalness: 0.15 });
     const tyre = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.95 });
     const rim = new THREE.MeshStandardMaterial({ color: 0xd4d4da, roughness: 0.3, metalness: 0.85 });
@@ -247,15 +253,15 @@ async function start() {
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.004; body.add(glow); glow.renderOrder = 2;
     return { group, wheels, glow, wheelR: WR, deck: TOP };
   }
-  let gm = null;
+  let gm = null, glbState = 'loading';
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=4', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=5', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
     const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
       if (!o.isMesh) return; o.frustumCulled = false; const m = o.material; if (m.map) m.map.anisotropy = aniso;
       if (m.name === 'TabletScreen') return;
-      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.04); m.needsUpdate = true;
+      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.04); m.envMapIntensity = m.name === 'M_Dress' ? 0.55 : 0.4; m.needsUpdate = true;      // a touch of the hall's reflections on her
     });
     const mixer = new THREE.AnimationMixer(root), act = {};
     gltf.animations.forEach((c) => { act[c.name] = mixer.clipAction(c); });
@@ -276,7 +282,7 @@ async function start() {
     g.step = (dt, spd) => {
       let want = 'Idle';
       g.sp = (g.sp || 0) + (spd - (g.sp || 0)) * Math.min(1, dt * 7);            // smoothed ground speed (per-frame speed is noisy while scrolling)
-      if (seq.phase === 'welcome') want = 'Welcome';
+      if (seq.phase === 'walkin' || seq.phase === 'welcome') want = 'Welcome';          // she waves as she glides in
       else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
@@ -427,7 +433,8 @@ async function start() {
   function sayHide() { sayOn = false; msay.classList.remove('on'); }
   let cine = 0;                                  // 0..1 slow cinematic push-in while Layla welcomes you
   const lead = () => ((hall && W_ < H_) ? 0.46 : 1.7);      // how far ahead of you she rides in free mode (phones: close to the screen)
-  const wz = () => (innerWidth >= 900 ? 0.85 : 0.36);          // phones: she rides right up to the screen   // where Layla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
+  const small = () => W_ < H_ || innerWidth < 900;                  // a phone, or any portrait screen (also phones set to 'desktop site')
+  const wz = () => (!small() ? 0.85 : 0.36);          // phones: she rides right up to the screen   // where Layla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
   const seq = { phase: 'doors', t0: 0 };         // doors -> walkin -> welcome -> tablet -> pop -> free
   const review = { on: false, pauseUntil: 0 };
   function showPop(mode) {
@@ -444,15 +451,19 @@ async function start() {
     seq.phase = 'free'; hidePop(); sayHide(); intro.classList.add('off');
     const gd0 = $('glassdoor'); if (gd0) gd0.remove();
   }
-  function seqStep(now, dt) {
+  function seqStep(now, dt) {                    // doors open at once; Layla glides in from the end of the hall in ~1.7 s, raises her tablet and asks her question
     switch (seq.phase) {
-      case 'doors': M.z = START_Z; M.lastZ = START_Z; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
-      case 'walkin':
-        faceSide('front'); M.z = Math.max(wz(), M.z - (W_ < H_ ? 0.27 : 0.19) * dt);          // she glides in on her hoverboard
-        if (M.z <= wz() + 1e-6) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
+      case 'doors':
+        M.z = START_Z; M.lastZ = START_Z; faceSide('front');
+        if (now >= seq.t0 && (glbState !== 'loading' || now > seq.t0 + 6000)) { seq.phase = 'walkin'; seq.t1 = now; sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 2400); }
         break;
-      case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
-      case 'tablet': M.tablet = clamp((now - seq.t0) / 1100, 0, 1); if (now - seq.t0 > 1900) { seq.phase = 'pop'; showPop('start'); } break;
+      case 'walkin': {
+        faceSide('front'); const k = clamp((now - seq.t1) / 1700, 0, 1), e = 1 - Math.pow(1 - k, 3);          // fast, then a soft landing
+        M.z = START_Z + (wz() - START_Z) * e;
+        if (k >= 1) { M.z = wz(); seq.phase = 'tablet'; seq.t0 = now; }
+        break; }
+      case 'welcome': seq.phase = 'tablet'; seq.t0 = now; break;
+      case 'tablet': M.tablet = clamp((now - seq.t0) / 500, 0, 1); if (now - seq.t0 > 700) { seq.phase = 'pop'; showPop('start'); } break;
       case 'pop': M.tablet = 1; break;
     }
   }
@@ -689,7 +700,7 @@ async function start() {
 
   /* ---------- start: Layla walks in ---------- */
   function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
-    seq.phase = 'walkin'; M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
+    seq.phase = 'walkin'; seq.t1 = performance.now(); M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
     hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
     const el = intro; el.classList.remove('off'); el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     wake();
@@ -704,17 +715,19 @@ async function start() {
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + lead(), lead(), 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
-  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Layla unavailable, using the photo guide', e); gm = null; } }
-  const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
-  // the shop's automatic glass doors slide open, then Layla starts her walk from the end of the shop
+  // the hall is on screen: lift the loader now. Layla's 3D model streams in behind it (preloaded by the page head); if it fails, the photo guide steps in.
+  if (/[?&]puppet=1/.test(location.search) || wantPlate) { glbState = 'failed'; loadPuppet(); }
+  else loadGlbMayla().then((g) => { gm = g; glbState = 'ready'; wake(); }).catch((e) => { console.warn('3D Layla unavailable, using the photo guide', e); glbState = 'failed'; loadPuppet(); wake(); });
+  const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 450);
+  // the shop's glass doors slide open straight away
   const gd = $('glassdoor');
   if (start0 || reduce) {
     if (gd) gd.remove();
     if (!start0) { seq.phase = 'pop'; M.z = wz(); M.lastZ = wz(); M.tablet = 1; showPop('start'); }
   } else {
-    seq.phase = 'doors'; seq.t0 = performance.now() + 2700;
-    setTimeout(() => { if (gd) gd.classList.add('open'); }, 900);
-    setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 3200);
+    seq.phase = 'doors'; seq.t0 = performance.now() + 200;
+    setTimeout(() => { if (gd) gd.classList.add('open'); }, 40);
+    setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 1300);
   }
   wake();
   window.RWLobby = { get gm() { return gm; }, walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging

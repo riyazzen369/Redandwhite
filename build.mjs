@@ -32,6 +32,7 @@ function layout({ file, title, desc, body, depth = 0, lobby = false, extraScript
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" media="print" onload="this.media='all'">
+${lobby ? `<link rel="modulepreload" href="${p}assets/vendor/three.module.min.js"><link rel="modulepreload" href="${p}assets/vendor/GLTFLoader.js"><link rel="modulepreload" href="${p}assets/vendor/BufferGeometryUtils.js"><link rel="modulepreload" href="${p}assets/js/hall3d.js?v=3"><link rel="modulepreload" href="${p}assets/js/lobby3d.js?v=${V}"><link rel="preload" as="fetch" href="${p}assets/models/mayla.glb?v=5" crossorigin>` : ''}
 <link rel="stylesheet" href="${p}assets/css/style.css?v=${V}">
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script>` : ''}
 </head>
@@ -94,8 +95,8 @@ layout({
   body: `<section class="lobby" id="lobby" aria-label="Interactive showroom">
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
-      <img class="far" src="assets/img/lobby-far.jpg?v=4" width="2400" height="1016" alt="A bright showroom hall with a crimson ceiling, six large crimson velvet project frames and a gold-framed art piece on the end wall">
-      <img class="mayla-static" src="assets/img/mayla-front.webp?v=1" width="491" height="1500" alt="Layla, your guide, in a red dress and wide-brim black hat">
+      <img class="far" loading="lazy" fetchpriority="low" decoding="async" src="assets/img/lobby-far.jpg?v=4" width="2400" height="1016" alt="A bright showroom hall with a crimson ceiling, six large crimson velvet project frames and a gold-framed art piece on the end wall">
+      <img class="mayla-static" loading="lazy" fetchpriority="low" decoding="async" src="assets/img/mayla-front.webp?v=1" width="491" height="1500" alt="Layla, your guide, in a red dress and wide-brim black hat">
       <div id="hots"></div>
     </div>
   </div>

@@ -498,3 +498,14 @@ body.is-page .topbar .icon-btn{color:var(--text)}
   linear-gradient(180deg,rgba(255,255,255,.10),transparent 28%)}
 .gd-logo{color:rgba(255,255,255,.82);text-shadow:0 0 1px rgba(255,255,255,.9),0 1px 2px rgba(43,41,38,.25);font-weight:300}
 .gd-handle{width:7px;background:linear-gradient(90deg,#f4f5f6,#b3b8bd 55%,#8c9298);box-shadow:0 2px 5px rgba(0,0,0,.22)}
+
+/* =====================================================================
+   PORTRAIT SCREENS ON A "DESKTOP SITE" LAYOUT (phones that report a wide viewport): behave like the phone layout
+   ===================================================================== */
+.lobby.portrait .replay{display:none}
+.lobby.portrait .walkbar #walkrange,.lobby.portrait .stoplabel{display:none}
+.lobby.portrait .hud .stoplist{display:flex}
+.lobby.portrait .hinttxt{width:auto;max-width:92vw;white-space:normal;font-size:12px}
+.lobby.portrait .pop{left:50%;right:auto;top:auto;bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,0) scale(.86);transform-origin:50% 100%}
+.lobby.portrait .pop.on{transform:translate(-50%,0) scale(1)}
+.gd{transition:transform 1s cubic-bezier(.55,0,.2,1)}
