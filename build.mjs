@@ -95,14 +95,14 @@ layout({
   <div class="photo" id="photo">
     <div class="zoom" id="zoom">
       <img class="far" src="assets/img/lobby-far.jpg?v=4" width="2400" height="1016" alt="A bright showroom hall with a crimson ceiling, six large crimson velvet project frames and a gold-framed art piece on the end wall">
-      <img class="mayla-static" src="assets/img/mayla-front.webp?v=1" width="491" height="1500" alt="Mayla, your guide, in a red dress and wide-brim black hat">
+      <img class="mayla-static" src="assets/img/mayla-front.webp?v=1" width="491" height="1500" alt="Layla, your guide, in a red dress and wide-brim black hat">
       <div id="hots"></div>
     </div>
   </div>
   <div id="hots3d" class="hots3d"></div>
   <div class="vignette"></div>
   <div class="msay" id="msay" aria-live="polite"></div>
-  <div class="pop" id="pop" hidden role="dialog" aria-label="Mayla's tablet"><div class="pop-bezel"><div class="pop-screen"><p class="pop-k">Mayla&rsquo;s tablet</p><p class="pop-q" id="pop-q"></p><div class="pop-actions"><button class="btn btn-primary" id="pop-review" type="button">▶ Review the designs with me</button><a class="btn btn-ghost" id="pop-build" href="contact.html#book">Build my free project</a></div><button class="pop-look" id="pop-look" type="button">I will look around myself</button></div></div></div>
+  <div class="pop" id="pop" hidden role="dialog" aria-label="Layla's tablet"><div class="pop-bezel"><div class="pop-screen"><p class="pop-k">Layla&rsquo;s tablet</p><p class="pop-q" id="pop-q"></p><div class="pop-actions"><button class="btn btn-primary" id="pop-review" type="button">▶ Review the designs with me</button><a class="btn btn-ghost" id="pop-build" href="contact.html#book">Build my free project</a></div><button class="pop-look" id="pop-look" type="button">I will look around myself</button></div></div></div>
   <div class="glassdoor" id="glassdoor" aria-hidden="true"><div class="gd gd-l"><span class="gd-logo">THE RED AND WHITE</span><span class="gd-handle"></span></div><div class="gd gd-r"><span class="gd-logo">DESIGN STUDIO</span><span class="gd-handle"></span></div><div class="gd-sensor"></div></div>
   <div class="endcta off" id="endcta" aria-hidden="true"><p>${esc(S.studio.tagline)}</p><a class="btn btn-primary" href="contact.html#book">Book a consultation</a></div>
   <div class="hud" id="hud">

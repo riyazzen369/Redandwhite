@@ -211,9 +211,45 @@ async function start() {
   }
 
   /* ---------- MAYLA as a real rigged 3D model (assets/models/mayla.glb); the photo puppet above is the fallback ---------- */
-  let gm = null; const WALK_V = 0.1106;
+  /* the hoverboard: glossy crimson dog-bone body, two black wheels with silver rims, red wheel arches, black grip pads, glow strips. Built in metres, scaled by U (scene units per metre). */
+  function buildHoverboard(U) {
+    const group = new THREE.Group(), body = new THREE.Group(); group.add(body); body.scale.setScalar(U);
+    const red = new THREE.MeshPhysicalMaterial({ color: 0xc8101f, roughness: 0.24, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.1, emissive: 0x2c0006, side: THREE.DoubleSide });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x121214, roughness: 0.6, metalness: 0.15 });
+    const tyre = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.95 });
+    const rim = new THREE.MeshStandardMaterial({ color: 0xd4d4da, roughness: 0.3, metalness: 0.85 });
+    const L = 0.30, W = 0.118, w = 0.064;                                    // half length, half width across the pads, half width at the waist
+    const sh = new THREE.Shape();
+    sh.moveTo(-L, -W * 0.55); sh.bezierCurveTo(-L, -W, -0.2, -W, -0.12, -W); sh.bezierCurveTo(-0.065, -W, -0.05, -w, 0, -w);
+    sh.bezierCurveTo(0.05, -w, 0.065, -W, 0.12, -W); sh.bezierCurveTo(0.2, -W, L, -W, L, -W * 0.55);
+    sh.lineTo(L, W * 0.55); sh.bezierCurveTo(L, W, 0.2, W, 0.12, W); sh.bezierCurveTo(0.065, W, 0.05, w, 0, w);
+    sh.bezierCurveTo(-0.05, w, -0.065, W, -0.12, W); sh.bezierCurveTo(-0.2, W, -L, W, -L, W * 0.55); sh.closePath();
+    const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.014, bevelSegments: 5, curveSegments: 28 }); bg.rotateX(-Math.PI / 2);
+    const bodyMesh = new THREE.Mesh(bg, red); bodyMesh.position.y = 0.075; body.add(bodyMesh);
+    const TOP = 0.075 + 0.045 + 0.014;                                      // the deck surface
+    const padShape = (cx) => { const s = new THREE.Shape(), a = 0.095, b = 0.082, r = 0.03; s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b); const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 10), dark); m.rotation.x = -Math.PI / 2; m.position.set(cx, TOP + 0.0016, 0); return m; };
+    body.add(padShape(-0.168), padShape(0.168));
+    const wheels = [], WR = 0.0825;
+    [-1, 1].forEach((sd) => {
+      const wg = new THREE.Group(); wg.position.set(sd * (L + 0.012), WR, 0); body.add(wg);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(WR, WR, 0.075, 40), tyre); t.rotation.z = Math.PI / 2; wg.add(t);
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.079, 32), rim); r.rotation.z = Math.PI / 2; wg.add(r);
+      for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.081, 0.092, 0.017), dark); sp.rotation.x = k * Math.PI / 5; wg.add(sp); }
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.084, 20), dark); hub.rotation.z = Math.PI / 2; wg.add(hub);
+      wheels.push(wg);
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.097, 0.097, 0.092, 40, 1, true, -Math.PI / 6, Math.PI * 4 / 3), red); arch.rotation.z = Math.PI / 2; arch.position.set(sd * (L + 0.012), WR, 0); body.add(arch);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.012, 40, 1, false, 0, Math.PI * 2), red); cap.rotation.z = Math.PI / 2; cap.position.set(sd * (L + 0.057), WR, 0); body.add(cap);
+    });
+    const led = new THREE.MeshBasicMaterial({ color: 0xff4c62, fog: false });                                    // light strips along the front and back of the waist
+    [-1, 1].forEach((sd) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.011, 0.005), led); m.position.set(0, 0.092, sd * (w + 0.016)); body.add(m); });
+    const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.5), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xff2b44, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.004; body.add(glow); glow.renderOrder = 2;
+    return { group, wheels, glow, wheelR: WR, deck: TOP };
+  }
+  let gm = null;
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=3', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=4', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
     const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
@@ -225,8 +261,11 @@ async function start() {
     gltf.animations.forEach((c) => { act[c.name] = mixer.clipAction(c); });
     ['Welcome', 'TabletShow'].forEach((n) => { if (act[n]) { act[n].setLoop(THREE.LoopOnce, 1); act[n].clampWhenFinished = true; } });
     const key = new THREE.PointLight(0xffe9d2, 0.7, 0.9, 1.6); holder.add(key); key.position.set(0.05, 0.18, 0.25);        // a soft warm key light that travels with her
-    scene.add(holder);
-    const g = { holder, mixer, act, cur: null, curFace: null, yaw: 0, key };
+    // she rides a red hoverboard instead of walking: ride (position + facing) > lean (pitch/roll about the ground line) > board + Layla standing on its deck
+    const U = MAYLA_H / 1.7, board = buildHoverboard(U), DECK = board.deck * U;
+    const ride = new THREE.Group(), lean = new THREE.Group(); ride.add(lean); lean.add(board.group, holder); holder.position.y = DECK; scene.add(ride);
+    const g = { ride, lean, board, holder, mixer, act, cur: null, curFace: null, yaw: 0, key, look: 0, pitch: 0, lastZ: M.z };
+    root.traverse((o) => { if (o.name === 'mixamorigHead') g.headB = o; else if (o.name === 'mixamorigNeck') g.neckB = o; });
     g.play = (name) => {
       if (g.cur === name || !act[name]) return;
       const next = act[name], prev = act[g.cur], nf = act[name + '_face'], pf = act[g.curFace];
@@ -237,25 +276,34 @@ async function start() {
     g.step = (dt, spd) => {
       let want = 'Idle';
       g.sp = (g.sp || 0) + (spd - (g.sp || 0)) * Math.min(1, dt * 7);            // smoothed ground speed (per-frame speed is noisy while scrolling)
-      const walking = g.cur === 'Walk' ? g.sp > 0.012 : g.sp > 0.03;             // start/stop thresholds differ so she never flickers between Walk and Idle
-      if (walking) want = 'Walk';
-      else if (seq.phase === 'welcome') want = 'Welcome';
+      if (seq.phase === 'welcome') want = 'Welcome';
       else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
-      // the baked Walk clip covers 0.1106 scene units of ground per second at 1x (measured from the planted foot), so the clip rate = speed / 0.0655: no foot sliding
-      g.ws = (g.ws === undefined ? 1 : g.ws) + ((want === 'Walk' ? clamp(g.sp / WALK_V, 0.45, 2.1) : 1) - (g.ws === undefined ? 1 : g.ws)) * Math.min(1, dt * 6);
-      const ts = want === 'Walk' ? g.ws : 1;
-      mixer.update(dt * ts);
+      mixer.update(dt);
       const yawT = M.side === 'back' ? Math.PI : 0; let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      g.yaw += d * (1 - Math.exp(-dt * 5)); holder.rotation.y = g.yaw;
-      holder.position.set(0, FLOORY, -M.z);
+      g.yaw += d * (1 - Math.exp(-dt * 4)); ride.rotation.y = g.yaw;
+      ride.position.set(0, FLOORY, -M.z);
+      // the board: wheels roll with the distance travelled along her facing, a red glow breathes under it, and she leans into the glide
+      const dzw = -(M.z - g.lastZ); g.lastZ = M.z; const along = Math.abs(dzw) < 0.3 ? dzw * Math.cos(g.yaw) : 0;           // ignore the cut back to the entrance
+      board.wheels.forEach((w) => { w.rotation.x += along / (board.wheelR * U); });
+      board.glow.material.opacity = 0.26 + 0.1 * Math.sin(clock * 2.4) + Math.min(0.2, g.sp * 1.1);
+      g.pitch += (clamp(g.sp * 0.3, 0, 0.075) - g.pitch) * Math.min(1, dt * 2.6);
+      lean.rotation.x = g.pitch; lean.rotation.z = Math.sin(clock * 0.9) * 0.006 * (1 + g.sp * 6);                          // a faint balancing sway
+      holder.position.y = DECK;
+      // she looks at you: head and neck turn toward the camera (up to ~32 degrees) while she faces the front, and relax when she rides away
+      if (g.headB && g.neckB) {
+        ride.updateMatrixWorld(true); const lc = holder.worldToLocal(camera.position.clone()); const a = Math.atan2(lc.x, lc.z);
+        const tgt = (M.side !== 'back' && Math.abs(a) < 1.9) ? clamp(a, -0.56, 0.56) : 0;
+        g.look += (tgt - g.look) * Math.min(1, dt * 4);
+        g.headB.rotateY(g.look * 0.62); g.neckB.rotateY(g.look * 0.38);
+      }
     };
     return g;
   }
 
   /* ---------- state ---------- */
-  const SAY = [                                      // short hints in the bottom bar (Mayla's spoken lines appear above her head)
+  const SAY = [                                      // short hints in the bottom bar (Layla's spoken lines appear above her head)
     'Scroll or press Auto-walk and I will walk with you.',
     'Tap a frame to look inside a project.',
     'Tap a frame to explore it.',
@@ -361,7 +409,7 @@ async function start() {
   }
   const walkTo = (z) => { target = clamp(z, 0, ZMAX); wake(); };
 
-  /* ---------- the opening: glass doors open, Mayla walks in, welcomes you, shows her tablet and asks what you would like ---------- */
+  /* ---------- the opening: glass doors open, Layla walks in, welcomes you, shows her tablet and asks what you would like ---------- */
   const msay = $('msay'), pop = $('pop'), popReview = $('pop-review'), popLook = $('pop-look'), popQ = $('pop-q');
   const escH = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const nm = (slug) => `<span class="mname">${escH(bySlug[slug].name)}</span>`;
@@ -373,8 +421,8 @@ async function start() {
     wake();
   }
   function sayHide() { sayOn = false; msay.classList.remove('on'); }
-  let cine = 0;                                  // 0..1 slow cinematic push-in while Mayla welcomes you
-  const wz = () => (innerWidth >= 900 ? 0.85 : 1.35);   // where Mayla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
+  let cine = 0;                                  // 0..1 slow cinematic push-in while Layla welcomes you
+  const wz = () => (innerWidth >= 900 ? 0.85 : 1.35);   // where Layla stands to welcome you: close and big (a little further back on phones so the pop-up fits below her)
   const seq = { phase: 'doors', t0: 0 };         // doors -> walkin -> welcome -> tablet -> pop -> free
   const review = { on: false, pauseUntil: 0 };
   function showPop(mode) {
@@ -386,7 +434,7 @@ async function start() {
     sayHide(); intro.classList.add('off'); wake();
   }
   function hidePop() { pop.classList.remove('on'); setTimeout(() => { if (!pop.classList.contains('on')) pop.hidden = true; }, 350); }
-  function endIntro() {                          // any movement by you ends the opening; Mayla then simply walks along with you
+  function endIntro() {                          // any movement by you ends the opening; Layla then simply walks along with you
     if (seq.phase === 'free') return;
     seq.phase = 'free'; hidePop(); sayHide(); intro.classList.add('off');
     const gd0 = $('glassdoor'); if (gd0) gd0.remove();
@@ -395,7 +443,7 @@ async function start() {
     switch (seq.phase) {
       case 'doors': M.z = START_Z; M.lastZ = START_Z; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
       case 'walkin':
-        faceSide('front'); M.z = Math.max(wz(), M.z - (gm ? 0.15 : 0.19) * dt);          // the 3D model walks at a believable pace
+        faceSide('front'); M.z = Math.max(wz(), M.z - 0.19 * dt);          // she glides in on her hoverboard
         if (M.z <= wz() + 1e-6) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
         break;
       case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
@@ -403,7 +451,7 @@ async function start() {
       case 'pop': M.tablet = 1; break;
     }
   }
-  // what Mayla says about the projects as you walk past them (names come from data.js)
+  // what Layla says about the projects as you walk past them (names come from data.js)
   const TALK = [
     { at: 0.3, hold: 5400, done: false, html: () => `On the left, our ${nm('menswear-store-trichy')} in Trichy. On the right, the ${nm('villa-living-tv-unit')}.` },
     { at: 1.35, hold: 4800, done: false, html: () => `Next, the ${nm('food-court')}, and a ${nm('walk-in-wardrobe')}.` },
@@ -457,7 +505,7 @@ async function start() {
 
     const nowMs = performance.now();
     if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); busy = true; }
-    if (auto) { if (nowMs >= review.pauseUntil) target += (gm ? 0.14 : 0.17) * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Mayla talks about a project
+    if (auto) { if (nowMs >= review.pauseUntil) target += 0.17 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Layla talks about a project
     if (Math.abs(fling) > 0.01) { target += fling * dt; fling *= Math.pow(0.05, dt); busy = true; } else fling = 0;
     target = clamp(target, 0, ZMAX);
 
@@ -472,7 +520,7 @@ async function start() {
     else {
       const zT = clamp(pos + 1.7, 1.7, 4.55);
       M.z += (zT - M.z) * (1 - Math.exp(-dt * 1.6));
-      faceSide(pos < 0.12 || pos > ZMAX - 0.12 ? 'front' : 'back');
+      faceSide(pos < 0.12 || pos > ZMAX - 0.12 || (gm && speed < -0.04) ? 'front' : 'back');   // she faces the way she is riding: toward you when you scroll back
       M.tablet += (0 - M.tablet) * Math.min(1, dt * 4);
     }
     talkStep(nowMs);
@@ -504,7 +552,7 @@ async function start() {
     if (hall) { hall.update(clock, camera); hall.mirror.render(renderer, scene, camera); reflection.visible = false; }
     renderer.render(scene, camera); placeAnchors(); placeSay();
   }
-  // Mayla's speech bubble follows her head on screen
+  // Layla's speech bubble follows her head on screen
   function placeSay() {
     if (!sayOn) return;
     v3.set(0, FLOORY + MAYLA_H * 1.04, -M.z); v3.applyMatrix4(camera.matrixWorldInverse);
@@ -563,7 +611,7 @@ async function start() {
   range.addEventListener('input', () => { scrubbing = true; auto && setAuto(false); fling = 0; endIntro(); walkTo(range.value / 1000 * ZMAX); markUsed(); });
   const endScrub = () => { scrubbing = false; };
   range.addEventListener('change', endScrub); range.addEventListener('pointerup', endScrub); range.addEventListener('blur', endScrub);
-  // Auto-walk / Walk again = the slow review walk: Mayla leads, talks about each project, and the camera pauses while she speaks
+  // Auto-walk / Walk again = the slow review walk: Layla leads, talks about each project, and the camera pauses while she speaks
   play.addEventListener('click', () => {
     if (auto) { review.on = false; setAuto(false); return; }
     if (target >= ZMAX - 0.01 || pos >= ZMAX - 0.05) { cutToStart(); TALK.forEach((c) => { c.done = false; }); endTalked = false; }
@@ -624,7 +672,7 @@ async function start() {
     openProject(a.dataset.slug, a.classList.contains('hot') ? a : null);
   });
 
-  /* ---------- start: Mayla walks in ---------- */
+  /* ---------- start: Layla walks in ---------- */
   function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
     seq.phase = 'walkin'; M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
     hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
@@ -641,9 +689,9 @@ async function start() {
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
-  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
+  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Layla unavailable, using the photo guide', e); gm = null; } }
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
-  // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
+  // the shop's automatic glass doors slide open, then Layla starts her walk from the end of the shop
   const gd = $('glassdoor');
   if (start0 || reduce) {
     if (gd) gd.remove();

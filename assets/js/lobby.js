@@ -1,4 +1,4 @@
-/* No-WebGL fallback for the showroom: the bright render is the backdrop with six tap areas on the frames and Mayla (front view)
+/* No-WebGL fallback for the showroom: the bright render is the backdrop with six tap areas on the frames and Layla (front view)
    standing in the hall. The animated 3D version lives in lobby3d.js.
    NOTE: the render still carries MOCK screen photos from the concept. Replace assets/img/lobby-far.jpg with a re-render
    showing the real projects before going public. */

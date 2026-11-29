@@ -1671,19 +1671,24 @@ def anim_walk(rig, head, shoes, n=33):
     for f in range(0, n + 1):
         t = f / n
         p = dict(full)
-        p['Hips'] = qarm([('Z', 5 * sinf(t)), ('Y', -6 * sinf(t))])
-        p['Spine'] = qarm([('Y', 3 * sinf(t)), ('Z', -2 * sinf(t))])
-        p['Spine1'] = qarm([('Y', 2 * sinf(t)), ('Z', -2.5 * sinf(t))])
-        p['Spine2'] = qarm([('Y', 1.2 * sinf(t)), ('Z', -2.0 * sinf(t)), ('X', 1.5)])
-        p['Neck'] = qarm([('Y', -0.6 * sinf(t)), ('Z', 0.6 * sinf(t))]); p['Head'] = qarm([('Y', -0.3 * sinf(t)), ('X', -1.5)])
-        sw = math.sin(2 * math.pi * t)
-        p['RightArm'] = qarm([('X', -9 * sw)]) @ B['RightArm']; p['RightForeArm'] = qarm([('X', -6 - 6 * max(0, -sw))]) @ B['RightForeArm']
-        p['LeftArm'] = qarm([('X', 3 * sw)]) @ B['LeftArm']
+        # timing follows real gait (measured on the rig: left foot forward at t=0, local -X on an arm = swing forward, local Y = twist about the vertical):
+        #   pelvis twist and shoulder counter-twist peak at heel strike (cos), pelvic drop / side sway at mid-stance (sin), arms reach their extremes at heel strike
+        cs = math.cos(2 * math.pi * t); sw = math.sin(2 * math.pi * t)
+        p['Hips'] = qarm([('Z', 5.5 * sinf(t)), ('Y', 8.5 * cs)])
+        p['Spine'] = qarm([('Y', -3.5 * cs), ('Z', -2.5 * sinf(t))])
+        p['Spine1'] = qarm([('Y', -4.5 * cs), ('Z', -3.0 * sinf(t))])
+        p['Spine2'] = qarm([('Y', -5.0 * cs), ('Z', -2.5 * sinf(t)), ('X', 1.5)])
+        p['Neck'] = qarm([('Y', 2.5 * cs), ('Z', 1.0 * sinf(t))]); p['Head'] = qarm([('Y', 3.0 * cs), ('Z', 1.2 * sinf(t)), ('X', -1.5 - 0.8 * math.cos(4 * math.pi * t))])   # the head stays level and keeps looking ahead
+        p['RightShoulder'] = qarm([('X', -2.0 * cs)]); p['LeftShoulder'] = qarm([('X', 1.0 * cs)])
+        # right arm swings freely, opposite to the left leg; the elbow folds more as the hand comes forward. the left arm holds the folder
+        p['RightArm'] = qarm([('X', -21 * cs), ('Z', 1.5 * (1 - cs))]) @ B['RightArm']; p['RightForeArm'] = qarm([('X', -9 - 13 * max(0, cs))]) @ B['RightForeArm']
+        p['RightHand'] = qarm([('X', -4 * max(0, cs))]) @ B['RightHand']
+        p['LeftArm'] = qarm([('X', 5 * cs)]) @ B['LeftArm']
         p['Skirt1'] = qarm([('X', 2 * math.sin(4 * math.pi * t))]); p['Skirt2'] = qarm([('Z', 2 * sinf(t))])
         for i, h in enumerate(('Hair1', 'Hair2', 'Hair3')):
             p[h] = qarm([('Y', 2.0 * (i + 1) * math.sin(2 * math.pi * t - 0.6 * (i + 1))), ('X', 1.5 * math.sin(4 * math.pi * t - 0.8))])
-        bob = -0.028 - 0.008 * math.cos(4 * math.pi * t)
-        apply_pose(rig, p, f, loc=(0.022 * sinf(t), 0, bob))
+        bob = -0.030 - 0.013 * math.cos(4 * math.pi * t)          # lowest at heel strike, highest at mid-stance (about 2.6 cm peak to peak)
+        apply_pose(rig, p, f, loc=(0.026 * sinf(t), 0, bob))
         for s, ph in (('Left', 0.0), ('Right', 0.5)):
             u = (t - ph) % 1.0
             A0, q0 = feet[s]; sx = 1 if s == 'Left' else -1

@@ -17,7 +17,7 @@ window.SITE = {
     introTitle: "Spaces that feel like you",
     introSub: "Architecture & Interior Design for Modern Living",
     introLines: ["Thoughtful spaces.", "Timeless design.", "Built around your life."],
-    guideName: "Mayla",             // the guide character (brand ambassador)
+    guideName: "Layla",             // the guide character (brand ambassador)
     tagline: "Better spaces, bigger lives",
     // ---- PLACEHOLDERS: replace with real values (all TBC) ----
     phone: "",                      // e.g. "+91 00000 00000"
