@@ -283,7 +283,7 @@ async function start() {
     g.step = (dt, spd) => {
       let want = 'Idle';
       g.sp = (g.sp || 0) + (spd - (g.sp || 0)) * Math.min(1, dt * 7);            // smoothed ground speed (per-frame speed is noisy while scrolling)
-      if (seq.phase === 'walkin' || seq.phase === 'welcome') want = 'Welcome';          // she waves as she glides in
+      if (seq.phase === 'welcome') want = 'Welcome';          // she waves when she reaches you
       else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
@@ -456,14 +456,14 @@ async function start() {
     switch (seq.phase) {
       case 'doors':
         M.z = START_Z; M.lastZ = START_Z; faceSide('front');
-        if (now >= seq.t0 && (glbState !== 'loading' || now > seq.t0 + 6000)) { seq.phase = 'walkin'; seq.t1 = now; seq.k = 0; sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 2400); }
+        if (now >= seq.t0 && (glbState !== 'loading' || now > seq.t0 + 6000)) { seq.phase = 'walkin'; seq.t1 = now; seq.k = 0; }
         break;
       case 'walkin': {
         faceSide('front'); seq.k = Math.min(1, (seq.k || 0) + Math.min(dt, 0.05) / 2.4); const k = seq.k, s3 = k * k * (3 - 2 * k), e = 0.45 * k + 0.55 * s3;          // she visibly rolls in from the far end: gentle start, steady glide, soft landing (never a jump)
         M.z = START_Z + (wz() - START_Z) * e;
-        if (k >= 1) { M.z = wz(); seq.phase = 'tablet'; seq.t0 = now; }
+        if (k >= 1) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 1900); }      // she has reached the front gate: now she greets you
         break; }
-      case 'welcome': seq.phase = 'tablet'; seq.t0 = now; break;
+      case 'welcome': if (now - seq.t0 > 1600) { seq.phase = 'tablet'; seq.t0 = now; } break;      // wave and greeting first, then the tablet opens
       case 'tablet': M.tablet = clamp((now - seq.t0) / 500, 0, 1); if (now - seq.t0 > 600) { seq.phase = 'pop'; showPop('start'); } break;
       case 'pop': M.tablet = 1; break;
     }
