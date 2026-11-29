@@ -459,3 +459,22 @@ body.is-page .topbar .icon-btn{color:var(--text)}
 .walkbar{justify-content:center}
 .hinttxt .mouseonly{display:none}
 @media (hover:hover) and (pointer:fine){.hinttxt .touchonly{display:none}.hinttxt .mouseonly{display:inline}}
+
+/* =====================================================================
+   HUD v3: the one-line instruction + two options (explore the 6 designs / create your own dream design)
+   ===================================================================== */
+.hinttxt{font:500 11.5px/1.45 var(--display);letter-spacing:.1em;text-transform:none;max-width:520px;padding:0 6px;opacity:1!important}
+.hinttxt b{font-weight:700;color:var(--accent)}
+.hudcta{display:flex;gap:10px;width:100%;max-width:520px;pointer-events:auto}
+.hc{flex:1 1 0;min-height:46px;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 10px;border-radius:999px;text-decoration:none;font:600 11.5px/1.15 var(--display);letter-spacing:.13em;text-transform:uppercase;transition:transform .2s,box-shadow .2s,background .2s}
+.hc-ghost{background:rgba(255,250,240,.94);color:var(--accent);border:1px solid rgba(155,21,34,.55)}
+.hc-red{background:var(--red-btn);color:#FFF6E4;border:1px solid rgba(233,196,106,.75);box-shadow:0 8px 22px rgba(110,10,25,.32),inset 0 1px 0 rgba(255,255,255,.22)}
+.hc:hover{transform:translateY(-1px)}
+.lobby.seq .hudcta{pointer-events:none}
+@media(max-width:899px){
+  /* phones: the instruction and the two options replace the scrubber so the scene keeps its height */
+  .gl-on .walkbar #walkrange,.gl-on .stoplabel{display:none}
+  .hinttxt{font-size:11px;letter-spacing:.06em}
+  .hc{font-size:10.5px;letter-spacing:.08em;min-height:44px}
+}
+@media(min-width:900px){.hinttxt{width:max-content;max-width:92vw;white-space:nowrap}.hc{min-height:42px}}

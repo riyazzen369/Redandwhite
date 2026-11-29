@@ -179,7 +179,7 @@ async function start() {
   tablet.renderOrder = 4; tablet.visible = false; scene.add(tablet);
 
   const STRIDE = 0.24;                                           // ground covered per full walking cycle (two steps): a long, graceful catwalk stride
-  const START_Z = 3.7;                                           // where she enters (the far end of the hall is at ~4.5): a shorter walk-in
+  const START_Z = 4.45;                                           // where she enters (the far end of the hall is at ~4.5): a shorter walk-in
   const M = { z: START_Z, side: 'front', fromSide: 'front', pivot: 1, phase: 0, w: 0, tablet: 0, lastZ: START_Z };
   const setSide = (s) => { const v = VIEWS[s]; maylaMat.uniforms.uTex.value = v.tex; reflMat.uniforms.uTex.value = v.tex; [maylaMat, reflMat].forEach((m) => { m.uniforms.uHem.value = v.hem; m.uniforms.uSplit.value = v.split; }); };
   function faceSide(s) { if (s === M.side && M.pivot >= 1) return; if (s !== M.side) { M.fromSide = M.side; M.side = s; M.pivot = 0; } }
@@ -401,10 +401,10 @@ async function start() {
     try { history.replaceState(null, '', i ? '#stop=' + (i + 1) : location.pathname + location.search); } catch (e) {}
   }
   function markUsed() {
-    if (used) return; used = true; hint.classList.add('gone');
+    if (used) return; used = true;      // the instruction stays on screen
     try { sessionStorage.setItem('rw-walked', '1'); } catch (e) {}
   }
-  if (used) hint.classList.add('gone');
+
   function setAuto(on) {
     auto = on && !reduce; play.setAttribute('aria-pressed', auto);
     play.textContent = auto ? '❚❚ Pause' : (target >= ZMAX - 0.01 ? '↺ Walk again' : '▶ Auto-walk');
@@ -448,7 +448,7 @@ async function start() {
     switch (seq.phase) {
       case 'doors': M.z = START_Z; M.lastZ = START_Z; faceSide('front'); if (now >= seq.t0) seq.phase = 'walkin'; break;
       case 'walkin':
-        faceSide('front'); M.z = Math.max(wz(), M.z - 0.19 * dt);          // she glides in on her hoverboard
+        faceSide('front'); M.z = Math.max(wz(), M.z - (W_ < H_ ? 0.27 : 0.19) * dt);          // she glides in on her hoverboard
         if (M.z <= wz() + 1e-6) { M.z = wz(); seq.phase = 'welcome'; seq.t0 = now; intro.classList.add('off'); sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 3300); }
         break;
       case 'welcome': if (now - seq.t0 > 3500) { seq.phase = 'tablet'; seq.t0 = now; sayNow('Let me show you something on my tablet…', 2200); } break;
