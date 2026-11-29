@@ -560,3 +560,15 @@ body.is-page .topbar .icon-btn{color:var(--text)}
   .pop-actions .btn{min-height:max(46px,11.5vw);font-size:max(14px,3.8vw);letter-spacing:.02em;padding:0 3vw;line-height:1.15}
   .pop-look{font-size:max(13px,3.4vw);min-height:max(38px,8.6vw);margin-top:1vw}
 }
+
+/* =====================================================================
+   INTRO WORDING ON PHONES: bright creamy white, bold, sized from the screen width, with a soft dark shadow so it reads over the red ceiling
+   ===================================================================== */
+@media(orientation:portrait),(max-width:899px){
+  .lobby .intro{color:#FFF6E4!important;text-shadow:0 2px 14px rgba(20,4,8,.75),0 1px 3px rgba(20,4,8,.8)!important;left:3.6vw!important;right:3.6vw!important;top:calc(var(--top) + 2.4vw)!important;row-gap:1vw!important}
+  .lobby .intro .k{color:#FFE9B8!important;font-size:max(11px,2.9vw)!important;font-weight:700!important;letter-spacing:.2em!important}
+  .lobby .intro h1{color:#FFF8EA!important;font-size:max(23px,6.6vw)!important;font-weight:700!important;line-height:1.14!important;letter-spacing:.005em!important}
+  .lobby .intro .hl,.lobby .intro .hl2{color:#FFE7A6!important;font-weight:700!important;font-style:italic}
+  .lobby .intro .lines span{color:#FFF6E4!important;font-weight:600!important}
+  .lobby .intro .lines span::before{background:#FFE7A6!important}
+}
