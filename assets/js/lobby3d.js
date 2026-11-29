@@ -288,7 +288,7 @@ async function start() {
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
       mixer.update(dt);
-      const yawT = M.side === 'back' ? Math.PI : 0; let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      const yawT = (tour.on && tour.yaw != null) ? tour.yaw : (M.side === 'back' ? Math.PI : 0); let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.yaw += d * (1 - Math.exp(-dt * 4)); ride.rotation.y = g.yaw;
       ride.position.set(0, FLOORY, -M.z);
       // the board: wheels roll with the distance travelled along her facing, a red glow breathes under it, and she leans into the glide
@@ -416,7 +416,7 @@ async function start() {
     auto = on && !reduce; play.setAttribute('aria-pressed', auto);
     play.textContent = auto ? '❚❚ Pause' : (target >= ZMAX - 0.01 ? '↺ Walk again' : '▶ Auto-walk');
     if (!auto) review.on = false;
-    if (auto) { fling = 0; markUsed(); endIntro(); wake(); }
+    if (auto) { fling = 0; markUsed(); endIntro(); tourCancel(); wake(); }
   }
   const walkTo = (z) => { target = clamp(z, 0, ZMAX); wake(); };
 
@@ -476,7 +476,7 @@ async function start() {
   ];
   let endTalked = false;
   function talkStep(now) {
-    if (seq.phase !== 'free' || cutting) return;
+    if (seq.phase !== 'free' || cutting || tour.on) return;
     for (const c of TALK) {
       if (pos >= c.at && !c.done) { c.done = true; sayNow(c.html(), c.hold); if (review.on) review.pauseUntil = now + c.hold; }
       else if (pos < c.at - 0.25) c.done = false;
@@ -497,11 +497,43 @@ async function start() {
     cutEl.classList.add('on'); review.pauseUntil = performance.now() + 1500;
     setTimeout(() => { pos = 0; target = 0; M.z = lead(); M.lastZ = M.z; wake(); if (then) then(); setTimeout(() => { cutEl.classList.remove('on'); cutting = false; }, 120); }, 380);
   }
-  function startReview() {                       // "explore the design vault": Layla brings you in beside the first frames and you take it from there (no auto-walk)
+  /* ---------- the guided tour ("explore the design vault"): Layla stays where she is and turns to each frame, introducing the six designs two at a time
+     (on your right ... and on your left ...). After a pair she rides on to the next pair. Any walking by you ends the tour. ---------- */
+  const tour = { on: false, i: 0, z: null, yaw: null, steps: [] };
+  const TOUR_Z = [0.45, 1.72, 3.3];                // where she stands for each pair (the pairs of frames sit at z 1.35 / 2.62 / 4.25)
+  const speakMs = (h) => clamp(plain(h).length * 62, 3600, 7200);
+  function buildTour() {
+    const pick = (stop, side) => S.projects.find((p) => p.stop === stop && p.side === side);
+    const lead3 = ['', 'Now, ', 'Finally, '];
+    const st = [{ yaw: null, html: 'Wonderful! Let me introduce our six designs, two at a time.' }];
+    for (let s = 1; s <= 3; s++) {
+      const r = pick(s, 'R'), l = pick(s, 'L');
+      if (s > 1) st.push({ move: s - 1 });
+      if (r) st.push({ yaw: 1.1, html: `${lead3[s - 1]}${lead3[s - 1] ? 'on' : 'On'} your right, we have ${nm(r.slug)}.` });
+      if (l) st.push({ yaw: -1.1, html: `And on your left, ${nm(l.slug)}${l.place === 'Trichy' ? ' in Trichy' : ''}.` });
+    }
+    st.push({ yaw: null, html: 'That is our design vault! Tap any frame to step inside a project.', last: true });
+    st.forEach((x) => { if (x.html) x.ms = speakMs(x.html); });
+    return st;
+  }
+  function tourStart() { TALK.forEach((c) => { c.done = true; }); tour.on = true; tour.i = 0; tour.steps = buildTour(); tour.z = TOUR_Z[0]; tour.yaw = null; target = clamp(tour.z - lead(), 0, 2.85); wake(); }
+  function tourCancel() { if (!tour.on) return; TALK.forEach((c) => { c.done = pos >= c.at; }); tour.on = false; tour.yaw = null; tour.z = null; sayHide(); }
+  function tourStep(now) {
+    if (!tour.on) return;
+    const st = tour.steps[tour.i];
+    if (!st) { tour.on = false; tour.yaw = null; tour.z = null; showPop('end'); return; }
+    if (!st.t0) {
+      st.t0 = now;
+      if (st.move != null) { tour.yaw = null; tour.z = TOUR_Z[st.move]; target = clamp(tour.z - lead(), 0, 2.85); sayHide(); wake(); }
+      else { tour.yaw = st.yaw; sayNow(st.html, st.ms); }
+    }
+    if (st.move != null) { if (Math.abs(pos - target) < 0.03 && Math.abs(M.z - tour.z) < 0.06 && now - st.t0 > 700) tour.i++; }
+    else if (now - st.t0 > st.ms + 350) tour.i++;
+  }
+  function startReview() {                       // "explore the design vault": the guided tour above
     const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
     TALK.forEach((c) => { c.done = false; }); endTalked = false;
-    const go = () => { sayNow('Wonderful! This is our design vault: six signature interiors. Slide up to walk in, slide sideways to look around, and tap any frame to step inside.', 7000); walkTo(0.95); };
-    if (wasEnd || pos > 0.05) { sayHide(); cutToStart(go); } else go();
+    if (wasEnd || pos > 0.05) { sayHide(); cutToStart(tourStart); } else tourStart();
   }
   popReview.addEventListener('click', startReview);
   popLook.addEventListener('click', () => { hidePop(); endIntro(); sayNow('Of course. Walk any time and I will walk with you.', 2800); });
@@ -521,7 +553,7 @@ async function start() {
     });
 
     const nowMs = performance.now();
-    if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); busy = true; }
+    if (keyDir) { target += keyDir * 0.6 * dt; auto && setAuto(false); markUsed(); endIntro(); tourCancel(); busy = true; }
     if (auto) { if (nowMs >= review.pauseUntil) target += 0.17 * dt; busy = true; if (target >= ZMAX) { target = ZMAX; setAuto(false); } }   // slow walk; pauses while Layla talks about a project
     if (Math.abs(fling) > 0.01) { target += fling * dt; fling *= Math.pow(0.05, dt); busy = true; } else fling = 0;
     if (Math.abs(yawFling) > 0.03 && !dragging) { dragYaw += yawFling * dt; yawFling *= Math.pow(0.02, dt); busy = true; } else if (!dragging) yawFling = 0;    // the turn keeps gliding after you let go
@@ -538,12 +570,12 @@ async function start() {
     if (inSeq) seqStep(nowMs, dt);
     else {
       const LEAD = lead();
-      const zT = clamp(pos + LEAD, LEAD, 4.55);
+      const zT = tour.on && tour.z != null ? tour.z : clamp(pos + LEAD, LEAD, 4.55);
       M.z += (zT - M.z) * (1 - Math.exp(-dt * 1.6));
-      faceSide(pos < 0.12 || pos > ZMAX - 0.12 || (gm && speed < -0.04) ? 'front' : 'back');   // she faces the way she is riding: toward you when you scroll back
+      faceSide(tour.on ? (tour.yaw == null && tour.steps[tour.i] && tour.steps[tour.i].move != null ? 'back' : 'front') : (pos < 0.12 || pos > ZMAX - 0.12 || (gm && speed < -0.04) ? 'front' : 'back'));   // she faces the way she is riding: toward you when you scroll back; during the tour she faces you while she talks
       M.tablet += (0 - M.tablet) * Math.min(1, dt * 4);
     }
-    talkStep(nowMs);
+    tourStep(nowMs); talkStep(nowMs);
     if (sayOn && sayUntil && nowMs > sayUntil) sayHide();
     placeMayla(dt, clock); busy = true;
 
@@ -598,7 +630,7 @@ async function start() {
     const dx = e.clientX - sx, dy = e.clientY - sy; moved = Math.max(moved, Math.abs(dx), Math.abs(dy));
     if (!axis && moved > 10) axis = Math.abs(dy) >= Math.abs(dx) * 0.8 ? 'y' : 'x';
     if (axis === 'y') {
-      target = clamp(sTarget - dy / H_ * REACH, 0, ZMAX); endIntro();
+      target = clamp(sTarget - dy / H_ * REACH, 0, ZMAX); endIntro(); tourCancel();
       const t = performance.now(); if (t - lt > 16) { vy = vy * .6 + ((e.clientY - ly) / (t - lt)) * .4; ly = e.clientY; lt = t; }
       markUsed(); wake();
     } else if (axis === 'x') {
@@ -620,7 +652,7 @@ async function start() {
   lobby.addEventListener('wheel', (e) => {
     if (locked()) return;
     const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1); auto && setAuto(false); fling = 0; endIntro();
-    target = clamp(target + d * 0.00115, 0, ZMAX); markUsed(); wake();
+    target = clamp(target + d * 0.00115, 0, ZMAX); markUsed(); tourCancel(); wake();
   }, { passive: true });
 
   const KEYS = { ArrowUp: 1, w: 1, W: 1, ArrowDown: -1, s: -1, S: -1 };
@@ -635,7 +667,7 @@ async function start() {
   });
   document.addEventListener('keyup', (e) => { if (KEYS[e.key]) { keyDir = 0; } });
 
-  range.addEventListener('input', () => { scrubbing = true; auto && setAuto(false); fling = 0; endIntro(); walkTo(range.value / 1000 * ZMAX); markUsed(); });
+  range.addEventListener('input', () => { scrubbing = true; auto && setAuto(false); fling = 0; endIntro(); tourCancel(); walkTo(range.value / 1000 * ZMAX); markUsed(); });
   const endScrub = () => { scrubbing = false; };
   range.addEventListener('change', endScrub); range.addEventListener('pointerup', endScrub); range.addEventListener('blur', endScrub);
   // Auto-walk / Walk again = the slow review walk: Layla leads, talks about each project, and the camera pauses while she speaks
@@ -702,7 +734,7 @@ async function start() {
   /* ---------- start: Layla walks in ---------- */
   function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
     seq.phase = 'walkin'; seq.t1 = performance.now(); seq.k = 0; M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
-    hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
+    hidePop(); sayHide(); tourCancel(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
     const el = intro; el.classList.remove('off'); el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     wake();
   }
