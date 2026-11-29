@@ -456,15 +456,15 @@ async function start() {
     switch (seq.phase) {
       case 'doors':
         M.z = START_Z; M.lastZ = START_Z; faceSide('front');
-        if (now >= seq.t0 && (glbState !== 'loading' || now > seq.t0 + 6000)) { seq.phase = 'walkin'; seq.t1 = now; sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 2400); }
+        if (now >= seq.t0 && (glbState !== 'loading' || now > seq.t0 + 6000)) { seq.phase = 'walkin'; seq.t1 = now; seq.k = 0; sayNow('Welcome to <span class="mname">The Red and White Design Studio</span>!', 2400); }
         break;
       case 'walkin': {
-        faceSide('front'); const k = clamp((now - seq.t1) / 1700, 0, 1), e = 1 - Math.pow(1 - k, 3);          // fast, then a soft landing
+        faceSide('front'); seq.k = Math.min(1, (seq.k || 0) + Math.min(dt, 0.05) / 2.4); const k = seq.k, s3 = k * k * (3 - 2 * k), e = 0.45 * k + 0.55 * s3;          // she visibly rolls in from the far end: gentle start, steady glide, soft landing (never a jump)
         M.z = START_Z + (wz() - START_Z) * e;
         if (k >= 1) { M.z = wz(); seq.phase = 'tablet'; seq.t0 = now; }
         break; }
       case 'welcome': seq.phase = 'tablet'; seq.t0 = now; break;
-      case 'tablet': M.tablet = clamp((now - seq.t0) / 500, 0, 1); if (now - seq.t0 > 700) { seq.phase = 'pop'; showPop('start'); } break;
+      case 'tablet': M.tablet = clamp((now - seq.t0) / 500, 0, 1); if (now - seq.t0 > 600) { seq.phase = 'pop'; showPop('start'); } break;
       case 'pop': M.tablet = 1; break;
     }
   }
@@ -701,7 +701,7 @@ async function start() {
 
   /* ---------- start: Layla walks in ---------- */
   function playWalk() {                          // replay the welcome: she walks in again from the end of the shop
-    seq.phase = 'walkin'; seq.t1 = performance.now(); M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
+    seq.phase = 'walkin'; seq.t1 = performance.now(); seq.k = 0; M.z = START_Z; M.lastZ = START_Z; M.pivot = 1; M.side = 'front'; M.fromSide = 'front'; M.w = 0; M.tablet = 0;
     hidePop(); sayHide(); review.on = false; endTalked = false; TALK.forEach((c) => { c.done = false; });
     const el = intro; el.classList.remove('off'); el.style.opacity = ''; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     wake();
