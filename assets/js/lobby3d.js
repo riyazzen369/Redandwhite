@@ -432,9 +432,9 @@ async function start() {
   const review = { on: false, pauseUntil: 0 };
   function showPop(mode) {
     popQ.innerHTML = mode === 'end'
-      ? 'That is our showroom! Would you like to <span class="hl">walk it again</span>, or <span class="hl2">build your own free project</span> with us?'
-      : 'Would you like to <span class="hl">review our artistic interior designs</span>, or <span class="hl2">build your own free project</span> with us?';
-    popReview.textContent = mode === 'end' ? '↺ Walk with me again' : '▶ Review the designs with me';
+      ? 'That is our design vault! Would you like to <span class="hl">explore it again</span>, or <span class="hl2">create your own interior design</span> with us?'
+      : 'Welcome! Would you like to <span class="hl">explore our design vault</span> of six signature interiors, or <span class="hl2">create your own interior design</span> with us?';
+    popReview.textContent = mode === 'end' ? '↺ Explore the vault again' : '▶ Explore the design vault (6 designs)';
     pop.dataset.mode = mode; popPos = pos; pop.hidden = false; void pop.offsetWidth; pop.classList.add('on');
     sayHide(); intro.classList.add('off'); wake();
   }
@@ -485,11 +485,11 @@ async function start() {
     cutEl.classList.add('on'); review.pauseUntil = performance.now() + 1500;
     setTimeout(() => { pos = 0; target = 0; M.z = lead(); M.lastZ = M.z; wake(); if (then) then(); setTimeout(() => { cutEl.classList.remove('on'); cutting = false; }, 120); }, 380);
   }
-  function startReview() {                       // "review the designs with me": a slow walk to the end, talking about each project
+  function startReview() {                       // "explore the design vault": Layla brings you in beside the first frames and you take it from there (no auto-walk)
     const wasEnd = pop.dataset.mode === 'end'; hidePop(); endIntro();
     TALK.forEach((c) => { c.done = false; }); endTalked = false;
-    const go = () => { review.on = true; review.pauseUntil = performance.now() + 2800; sayNow('Wonderful! Walk with me. I will tell you about each project.', 2600); setAuto(true); };
-    if (wasEnd || pos > 0.05) { sayHide(); cutToStart(go); } else go();       // from the far end, dissolve back to the entrance first
+    const go = () => { sayNow('Wonderful! This is our design vault: six signature interiors. Slide up to walk in, slide sideways to look around, and tap any frame to step inside.', 7000); walkTo(0.95); };
+    if (wasEnd || pos > 0.05) { sayHide(); cutToStart(go); } else go();
   }
   popReview.addEventListener('click', startReview);
   popLook.addEventListener('click', () => { hidePop(); endIntro(); sayNow('Of course. Walk any time and I will walk with you.', 2800); });

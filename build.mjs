@@ -102,7 +102,7 @@ layout({
   <div id="hots3d" class="hots3d"></div>
   <div class="vignette"></div>
   <div class="msay" id="msay" aria-live="polite"></div>
-  <div class="pop" id="pop" hidden role="dialog" aria-label="Layla's tablet"><div class="pop-bezel"><div class="pop-screen"><p class="pop-k">Layla&rsquo;s tablet</p><p class="pop-q" id="pop-q"></p><div class="pop-actions"><button class="btn btn-primary" id="pop-review" type="button">▶ Review the designs with me</button><a class="btn btn-ghost" id="pop-build" href="contact.html#book">Build my free project</a></div><button class="pop-look" id="pop-look" type="button">I will look around myself</button></div></div></div>
+  <div class="pop" id="pop" hidden role="dialog" aria-label="Layla's tablet"><div class="pop-bezel"><div class="pop-screen"><p class="pop-k">Layla&rsquo;s tablet</p><p class="pop-q" id="pop-q"></p><div class="pop-actions"><button class="btn btn-primary" id="pop-review" type="button">▶ Review the designs with me</button><a class="btn btn-ghost" id="pop-build" href="contact.html#book">Create your own interior design with us</a></div><button class="pop-look" id="pop-look" type="button">I will look around myself</button></div></div></div>
   <div class="glassdoor" id="glassdoor" aria-hidden="true"><div class="gd gd-l"><span class="gd-logo">THE RED AND WHITE</span><span class="gd-handle"></span></div><div class="gd gd-r"><span class="gd-logo">DESIGN STUDIO</span><span class="gd-handle"></span></div><div class="gd-sensor"></div></div>
   <div class="endcta off" id="endcta" aria-hidden="true"><p>${esc(S.studio.tagline)}</p><a class="btn btn-primary" href="contact.html#book">Book a consultation</a></div>
   <div class="hud" id="hud">

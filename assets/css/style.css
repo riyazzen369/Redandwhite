@@ -478,3 +478,23 @@ body.is-page .topbar .icon-btn{color:var(--text)}
   .hc{font-size:10.5px;letter-spacing:.08em;min-height:44px}
 }
 @media(min-width:900px){.hinttxt{width:max-content;max-width:92vw;white-space:nowrap}.hc{min-height:42px}}
+
+/* =====================================================================
+   REAL GLASS DOORS: almost fully transparent, thin steel frame, faint specular reflections, etched logo
+   ===================================================================== */
+.gd{
+  background:
+    linear-gradient(112deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.025) 24%,rgba(255,255,255,.06) 40%,rgba(255,255,255,.015) 60%,rgba(255,255,255,.10) 100%),
+    linear-gradient(180deg,rgba(176,208,222,.10),rgba(176,208,222,.03) 55%,rgba(176,208,222,.08));
+  backdrop-filter:blur(.5px) saturate(1.06) brightness(1.03);-webkit-backdrop-filter:blur(.5px) saturate(1.06) brightness(1.03);
+  border:2px solid rgba(204,209,214,.92);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),inset 0 0 36px rgba(255,255,255,.10),inset 0 0 110px rgba(150,196,214,.07),0 0 18px rgba(255,255,255,.18);
+}
+.gd::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:linear-gradient(#e3e6e8,#9aa1a7) top/100% 12px no-repeat,linear-gradient(#9aa1a7,#e3e6e8) bottom/100% 14px no-repeat}
+.gd::after{background:
+  linear-gradient(104deg,transparent 28%,rgba(255,255,255,.26) 34%,rgba(255,255,255,.06) 39%,transparent 44%),
+  linear-gradient(104deg,transparent 60%,rgba(255,255,255,.14) 64%,transparent 69%),
+  linear-gradient(180deg,rgba(255,255,255,.10),transparent 28%)}
+.gd-logo{color:rgba(255,255,255,.82);text-shadow:0 0 1px rgba(255,255,255,.9),0 1px 2px rgba(43,41,38,.25);font-weight:300}
+.gd-handle{width:7px;background:linear-gradient(90deg,#f4f5f6,#b3b8bd 55%,#8c9298);box-shadow:0 2px 5px rgba(0,0,0,.22)}
