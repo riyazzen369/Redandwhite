@@ -255,7 +255,7 @@ async function start() {
   }
   let gm = null, glbState = 'loading';
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=5', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().load(base + 'assets/models/mayla.glb?v=6', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
     const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
