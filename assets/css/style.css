@@ -393,3 +393,60 @@ body.is-page .topbar .icon-btn{color:var(--text)}
 .eyebrow{color:#8e1b24;letter-spacing:.26em}
 .footer{background:linear-gradient(180deg,#34101a,#240a10);color:#f3e6d3;border-top:1px solid rgba(233,196,106,.55);border-image:none}
 .footer *{text-shadow:none}.footer a{color:#f6e3a4}.footer .muted{color:#d9c6ad}.footer .tbc{background:rgba(233,196,106,.16);color:#f6e3a4}
+
+/* =====================================================================
+   PHOTO-REAL FINISH v2: one crimson everywhere, flat full-width wording, nothing masking the scene
+   ===================================================================== */
+:root{
+  --accent:#9B1522; --crimson:#7a0f19; --crimson2:#B01B2A;
+  --grad:linear-gradient(135deg,#6f0d17 0%,#a3141f 55%,#cf2a38 100%);
+  --red-btn:linear-gradient(135deg,#8a111c 0%,#b3192a 52%,#8f121d 100%);
+}
+/* buttons: crimson with a fine gold trim (was gold) */
+.btn-primary{background:var(--red-btn);color:#FFF6E4;border:1px solid rgba(233,196,106,.75);box-shadow:0 8px 22px rgba(110,10,25,.32),inset 0 1px 0 rgba(255,255,255,.22)}
+.btn-primary:hover{background:linear-gradient(135deg,#9d1423,#c9202f 52%,#a3141f);transform:translateY(-1px)}
+.topbar .btn-primary{color:#FFF6E4}
+/* nothing masks the picture: no letterbox bars, no dark header wash, no milky floor fade */
+.lobby.seq::before,.lobby.seq::after{height:0!important}
+.topbar{background:linear-gradient(180deg,rgba(40,4,12,.34) 0%,rgba(40,4,12,0) 100%)}
+.lobby .vignette{background:radial-gradient(ellipse 130% 100% at 50% 50%,transparent 70%,rgba(40,8,14,.14) 100%)}
+#gl{filter:none}
+/* controls: crimson text, ivory pills */
+.replay,.wb,.stoplist a{color:var(--accent)!important;border-color:rgba(155,21,34,.55)!important}
+.replay:hover,.wb:hover{border-color:var(--accent)!important}
+.stoplabel{color:var(--accent)}
+.replay{top:auto;bottom:clamp(26px,6vh,64px);right:clamp(20px,3.4vw,64px)}
+
+/* hero wording: a flat horizontal band across the whole width, no card, no blur */
+.lobby .intro{left:clamp(22px,4vw,84px);right:clamp(22px,4vw,84px);top:calc(var(--top) + 12px);max-width:none;padding:0;margin:0;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  color:#FFF6E4;text-shadow:0 1px 16px rgba(60,4,14,.7),0 0 2px rgba(60,4,14,.5);
+  grid-template-columns:auto 1fr auto;grid-template-areas:"k rule lines" "h1 h1 h1";align-items:center;column-gap:clamp(14px,2vw,32px);row-gap:6px}
+.gl-on .intro{display:grid}
+.lobby .intro .k{grid-area:k;color:#F1CF7C;margin:0;font-size:clamp(10.5px,.85vw,12.5px);letter-spacing:.34em}
+.lobby .intro .rule:nth-of-type(1){grid-area:rule;display:block;width:auto;height:1px;margin:0;background:linear-gradient(90deg,rgba(241,207,124,.85),rgba(241,207,124,.12))}
+.lobby .intro .rule:nth-of-type(2){display:none}
+.lobby .intro h1{grid-area:h1;margin:0;font-size:clamp(24px,3.1vw,50px);line-height:1.12;font-weight:400;letter-spacing:.005em;white-space:nowrap;color:#FFF6E4}
+.lobby .intro .hl,.lobby .intro .hl2{background:none;color:#F6D47E;font-style:italic}
+.lobby .intro .lines{grid-area:lines;flex-direction:row;gap:clamp(14px,2vw,30px);margin:0;font-size:clamp(12.5px,1vw,15px)}
+.lobby .intro .lines span{padding-left:14px;font-weight:500;letter-spacing:.03em;color:#FFF0D8}
+.lobby .intro .lines span::before{width:6px;height:6px;top:.55em;background:#F1CF7C}
+@media(max-width:899px){
+  .intro{display:grid}
+  .lobby .intro{left:16px;right:16px;grid-template-columns:1fr;grid-template-areas:"k" "h1" "lines";row-gap:4px;top:calc(var(--top) + 8px)}
+  .lobby .intro .rule{display:none!important}
+  .lobby .intro h1{white-space:normal;font-size:clamp(19px,5.4vw,25px);line-height:1.14}
+  .lobby .intro .lines{display:none}   /* the three short lines are omitted on phones so the wording stays on the cream wall */
+  /* on phones the wording sits on the cream wall above the hall: dark ink with crimson accents */
+  .lobby .intro{color:#2B2926;text-shadow:0 0 10px rgba(255,246,228,.95),0 0 3px rgba(255,246,228,.9)}   /* light halo keeps it legible if it crosses the ceiling */
+  .lobby .intro .k{color:var(--accent)}
+  .lobby .intro h1{color:#2B2926}
+  .lobby .intro .hl,.lobby .intro .hl2{color:var(--accent)}
+  .lobby .intro .lines span{color:#4a3f3a}
+  .lobby .intro .lines span::before{background:var(--accent)}
+}
+@media(min-width:900px) and (max-width:1180px){.lobby .intro h1{white-space:normal}}
+
+/* the same crimson in the footer, content cards and accents */
+.footer{background:linear-gradient(180deg,#5a0b16,#3b0710)}
+.eyebrow,.mark{color:var(--accent)}
+.topbar .mark{color:var(--ivory)}body.is-page .topbar .mark{color:var(--accent)}

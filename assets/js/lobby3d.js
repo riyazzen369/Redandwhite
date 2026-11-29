@@ -104,7 +104,7 @@ async function start() {
   lobby.classList.add('gl-on');
   // the hall as real 3D geometry (hall3d.js). If it cannot be built, the lifted render above is used instead (add ?flat=1 to force it).
   let hall = null;
-  if (!/[?&]flat=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
+  if (/[?&]hall3d=1/.test(location.search)) { try { hall = await buildHall(THREE, { FLOORY, ZEND, base, aniso, projects: S.projects }); } catch (e) { console.warn('3D hall unavailable, using the lifted render', e); } }
   if (hall) { plateMesh.visible = false; scene.add(hall.group); scene.fog = new THREE.FogExp2(0xe6d8c6, 0.075); renderer.setClearColor(0xe6d8c6); lobby.classList.add('real3d'); }
 
   /* ---------- MAYLA: the guide, animated in 3D space ---------- */
@@ -218,7 +218,7 @@ async function start() {
     root.traverse((o) => {
       if (!o.isMesh) return; o.frustumCulled = false; const m = o.material; if (m.map) m.map.anisotropy = aniso;
       if (m.name === 'TabletScreen') return;
-      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.18); m.needsUpdate = true;
+      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.04); m.needsUpdate = true;
     });
     const mixer = new THREE.AnimationMixer(root), act = {};
     gltf.animations.forEach((c) => { act[c.name] = mixer.clipAction(c); });
@@ -636,7 +636,7 @@ async function start() {
   pos = start0 ? start0 : -0.45; target = start0; cur = -1; hud(idxOf(start0));
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + 1.7, 1.7, 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
-  if (!/[?&]puppet=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
+  if (/[?&]glb=1/.test(location.search)) { try { gm = await Promise.race([loadGlbMayla(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))]); } catch (e) { console.warn('3D Mayla unavailable, using the photo guide', e); gm = null; } }
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 1300);
   // the shop's automatic glass doors slide open, then Mayla starts her walk from the end of the shop
   const gd = $('glassdoor');

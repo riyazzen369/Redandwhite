@@ -109,6 +109,15 @@ def load_base():
         o.data = o.data.copy()
         sel_only([o]); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         co = verts_np(o.data); co *= S; set_verts(o.data, co)
+    # body structure: a slimmer, more defined waist (hourglass) and a slightly narrower ribcage, arms left alone
+    co = verts_np(body.data); zb = co[:, 2] / S; ax = np.abs(co[:, 0])
+    torso = smoothstep(0.215, 0.165, ax)                       # 1 on the trunk, 0 on the arms
+    waist = np.exp(-((zb - 1.07) / 0.085) ** 2)                # peak at the natural waist
+    ribs = np.exp(-((zb - 1.20) / 0.07) ** 2) * 0.35
+    hips = np.exp(-((zb - 0.90) / 0.07) ** 2) * 0.35
+    k = 1 - 0.085 * waist * torso - 0.03 * ribs * torso
+    co[:, 0] *= k; co[:, 1] = 0.010 + (co[:, 1] - 0.010) * (1 - 0.05 * waist * torso)
+    set_verts(body.data, co)
     body.name = body.data.name = 'Src'
     eyes[0].name = 'EyeL'; eyes[1].name = 'EyeR'
     return body, eyes
@@ -350,7 +359,7 @@ def transfer_weights(src, dst, mode='POLYINTERP_NEAREST'):
 def neckline_z(co, L):
     """crew neckline height as a function of angle around the neck (front low, back high)"""
     c = np.array([0, 0.0, 0]); th = np.arctan2(co[:, 0], -(co[:, 1] - 0.0))
-    zfront, zback = zf(1.352, L), zf(1.40, L)
+    zfront, zback = zf(1.368, L), zf(1.408, L)
     return zfront + (zback - zfront) * (1 - np.cos(th)) / 2
 
 def wrist_cut(co, side, back=0.012):
@@ -403,7 +412,30 @@ def make_dress(src, L):
     delete_verts(d, cut); largest_component(d)
     decimate_to(d, 11000)
     smooth_openings(d)
+    add_collar(d, L)
     return d
+
+def add_collar(o, L):
+    """rolled knit crew-neck collar: two extruded rings along the neck opening hide the cut edge"""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bm.edges.ensure_lookup_table()
+    zlim = zf(1.30, L)
+    ring = [e for e in bm.edges if e.is_boundary and all(v.co.z > zlim and abs(v.co.x) < 0.18 for v in e.verts)]
+    if not ring: bm.free(); log('collar: no neck loop found'); return
+    vs = {v for e in ring for v in e.verts}
+    c = np.mean([[v.co.x, v.co.y] for v in vs], 0)
+    # push the rim out a hair so the skin below can never poke through
+    for v in vs:
+        dx, dy = v.co.x - c[0], v.co.y - c[1]; n = math.hypot(dx, dy) or 1
+        v.co.x += dx / n * 0.0025; v.co.y += dy / n * 0.0025
+    for up, inward in ((0.0085, 0.0010), (0.0075, -0.0045)):
+        r = bmesh.ops.extrude_edge_only(bm, edges=ring)
+        nv = [g for g in r['geom'] if isinstance(g, bmesh.types.BMVert)]
+        for v in nv:
+            dx, dy = v.co.x - c[0], v.co.y - c[1]; n = math.hypot(dx, dy) or 1
+            v.co.x += dx / n * inward; v.co.y += dy / n * inward; v.co.z += up
+        ring = [g for g in r['geom'] if isinstance(g, bmesh.types.BMEdge) and g.is_boundary]
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+    log('collar added')
 
 def smooth_openings(o, iters=12, lam=0.5):
     """relax the stair-stepped neckline / cuff / hem loops along the boundary only"""
@@ -782,12 +814,12 @@ def env_r(zs, R, z, a):
 
 def make_hair(head, dress, body, hat):
     hm = HAT; cy = hm['cy']
-    zs, R = polar_envelope([head, dress, body], cy, 1.0, hm['top'] + 0.02)
+    zs, R = polar_envelope([head, dress, body], cy, 0.90, hm['top'] + 0.02)
     hat_z = hm['zc'] - 0.004
     V = []; F = []; UV = []
     rng = np.random.default_rng(5)
     BACK = math.pi
-    layers = [(0.004, 26, 1.135), (0.012, 24, 1.115), (0.021, 22, 1.095), (0.030, 16, 1.12)]
+    layers = [(0.004, 26, 1.02), (0.012, 24, 0.99), (0.021, 22, 0.96), (0.030, 16, 1.00)]   # long hair, down to mid-back
     for li, (off0, n, zend0) in enumerate(layers):
         span = math.radians(118 if li < 3 else 100)          # half-angle covered around the back
         for k in range(n):
@@ -806,8 +838,8 @@ def make_hair(head, dress, body, hat):
                 sw = smoothstep(hat_z - 0.09, hat_z - 0.24, z)
                 a = a0 + (a1 - a0) * sw
                 amp = smoothstep(0.12, 0.55, t)
-                r = env_r(zs, R, z, a) + off0 + 0.004 + 0.006 * amp + 0.008 * amp * (0.5 + 0.5 * math.sin(ph + t * 12.5))
-                at = a + 0.018 * amp * math.sin(ph2 + t * 10.5) / max(r, 0.06)
+                r = env_r(zs, R, z, a) + off0 + 0.004 + 0.006 * amp + 0.012 * amp * (0.5 + 0.5 * math.sin(ph + t * 12.5))
+                at = a + 0.030 * amp * math.sin(ph2 + t * 9.0) / max(r, 0.06)          # loose waves
                 p = np.array([r * math.sin(at), cy - r * math.cos(at), z])
                 slot = r * (2 * span / n)
                 w = max(slot * (1.9 if li < 3 else 1.5), 0.03) * (1 - 0.45 * t ** 2)
@@ -823,16 +855,18 @@ def make_hair(head, dress, body, hat):
                 F.append((q, q + 2, q + 3, q + 1))
     # side strands framing the face from under the brim, sweeping back behind the ears
     for sgn in (1, -1):
-        for j in range(4):
-            a0 = sgn * math.radians(64 + j * 9); a1 = sgn * math.radians(128 + j * 6)
-            zend = 1.30 - j * 0.03; nseg = 16; ph = rng.uniform(0, 6.28)
+        for j in range(6):
+            # front locks: start beside the temple, sweep forward over the shoulder and fall onto the chest
+            a0 = sgn * math.radians(66 + j * 7); a1 = sgn * math.radians(34 + j * 6)
+            zend = 1.06 - j * 0.035; nseg = 22; ph = rng.uniform(0, 6.28)
             rows = []
             for i in range(nseg + 1):
                 t = i / nseg; z = hat_z + 0.01 + (zend - hat_z - 0.01) * t
-                a = a0 + (a1 - a0) * smoothstep(0.15, 0.85, t)
-                r = env_r(zs, R, z, a) + 0.007 + 0.004 * j + 0.006 * math.sin(ph + t * 9) * t
+                a = a0 + (a1 - a0) * smoothstep(0.20, 0.75, t)
+                r = env_r(zs, R, z, a) + 0.008 + 0.004 * j + 0.008 * math.sin(ph + t * 11) * t
+                a = a + 0.05 * math.sin(ph + t * 8.5) * t * t
                 p = np.array([r * math.sin(a), cy - r * math.cos(a), z])
-                tn = np.array([math.cos(a), math.sin(a), 0.0]); w = 0.032 * (1 - 0.4 * t)
+                tn = np.array([math.cos(a), math.sin(a), 0.0]); w = 0.040 * (1 - 0.35 * t)
                 rows.append((p, tn, w, t))
             base = len(V); u0 = rng.uniform(0, 0.62)
             for (p, tn, w, t) in rows:
@@ -1060,6 +1094,17 @@ def make_morphs(head, L):
         g = np.exp(-np.sum((co - c0) ** 2 * np.array([0.6, 1, 1.3]), 1) / (2 * 0.016 ** 2)) * skin
         d += g[:, None] * np.array([0, 0, 0.0055])
     keys['browUp'] = d
+    # ---- resting face: relaxed lids (not startled), a gentle closed smile, a slimmer jaw and chin
+    ZB = 0.34; ZS = 0.42                                   # share of blink / smile baked into the rest pose
+    rest = ZB * keys['blink'] + ZS * keys['smile']
+    zeye = E[0][2]
+    slim = smoothstep(zeye - 0.004, zm - 0.040, co[:, 2]) * smoothstep(zm - 0.105, zm - 0.060, co[:, 2]) * skin
+    rest[:, 0] += -co[:, 0] * 0.085 * slim
+    rest[:, 1] += (co[:, 1] + 0.12) * 0.0 * slim
+    keys['blink'] = keys['blink'] * (1 - ZB); keys['smile'] = keys['smile'] * (1 - ZS)
+    co = co + rest
+    set_verts(me, co)
+    me.shape_keys.key_blocks['Basis'].data.foreach_set('co', co.ravel())
     for name in ('blink', 'smile', 'mouthOpen', 'browUp'):
         k = head.shape_key_add(name=name, from_mix=False)
         k.data.foreach_set('co', (co + keys[name]).ravel())
@@ -1173,7 +1218,7 @@ def uv_grid(size):
 def tex_skin(head, body, L, size=2048):
     pos, nrm, oid, fid = raster([head, body], size); mask = oid >= 0
     P_ = pos.reshape(-1, 3); N_ = nrm.reshape(-1, 3)
-    base = srgb2lin(rgb('#93603F'))
+    base = srgb2lin(rgb('#BC8561'))     # warm wheatish medium skin (matches the concept art)
     n1 = fbm3(P_, 40, 4, 1); n2 = fbm3(P_, 220, 2, 2)
     col = np.tile(base, (len(P_), 1)) * (0.93 + 0.12 * n1[:, None]) * (0.97 + 0.05 * n2[:, None])
     rough = 0.52 + 0.08 * (n2 - 0.5)
@@ -1181,18 +1226,28 @@ def tex_skin(head, body, L, size=2048):
     ishead = (oid.ravel() == 0)
     # cheeks and nose warmth
     for sx in (1, -1):
-        g = np.exp(-np.sum((P_ - fpt(sx * 0.045, -0.115, 1.505, L)) ** 2, 1) / (2 * 0.018 ** 2)) * ishead
-        col = col * (1 - 0.10 * g[:, None]) + srgb2lin(rgb('#A0453A')) * 0.10 * g[:, None]
+        g = np.exp(-np.sum((P_ - fpt(sx * 0.045, -0.115, 1.495, L)) ** 2, 1) / (2 * 0.022 ** 2)) * ishead
+        col = col * (1 - 0.30 * g[:, None]) + srgb2lin(rgb('#C25F55')) * 0.30 * g[:, None]      # soft rose blush
+        # nose bridge / forehead a touch lighter, eye sockets a touch deeper
+        g2 = np.exp(-np.sum((P_ - fpt(sx * 0.030, -0.120, 1.545, L)) ** 2, 1) / (2 * 0.011 ** 2)) * ishead
+        col = col * (1 - 0.12 * g2[:, None]) + srgb2lin(rgb('#8A5A40')) * 0.12 * g2[:, None]
     # lips
     xs, zc = MOUTH['xs'], MOUTH['zc']; zm_x = np.interp(P_[:, 0], xs, zc); zm = zc[len(zc) // 2]
     hz = np.where(P_[:, 2] > zm_x, 0.0085 - 0.0015 * np.cos(np.clip(P_[:, 0] / 0.006, -3.14, 3.14)) * (np.abs(P_[:, 0]) < 0.019), 0.0115)
     ell = (P_[:, 0] / 0.0255) ** 2 + ((P_[:, 2] - zm_x) / hz) ** 2
     lipm = smoothstep(1.05, 0.75, ell) * (P_[:, 1] < -0.115) * ishead
-    lipc = srgb2lin(rgb('#7E2A30'))
-    col = col * (1 - lipm[:, None] * 0.85) + lipc * lipm[:, None] * 0.85
-    rough = rough * (1 - lipm) + 0.32 * lipm
-    inner = ((P_[:, 2] > zm_x + 0.0004) & (P_[:, 2] < zm_x + 0.0032) & (np.abs(P_[:, 0]) < 0.024) & (P_[:, 1] < -0.13)) * ishead
-    col[inner > 0] = srgb2lin(rgb('#2A0C0E'))
+    lipc = srgb2lin(rgb('#A8505A'))     # soft rose lip colour
+    col = col * (1 - lipm[:, None] * 0.88) + lipc * lipm[:, None] * 0.88
+    # slightly deeper centre of the lower lip, lighter cupid's bow edge
+    low = lipm * (P_[:, 2] < zm_x) * np.exp(-((P_[:, 0] / 0.012) ** 2))
+    col = col * (1 - 0.18 * low[:, None]) + srgb2lin(rgb('#8E3C48')) * 0.18 * low[:, None]
+    rough = rough * (1 - lipm) + 0.28 * lipm
+    inner = ((P_[:, 2] > zm_x - 0.0006) & (P_[:, 2] < zm_x + 0.0012) & (np.abs(P_[:, 0]) < 0.0225) & (P_[:, 1] < -0.13)) * ishead
+    col[inner > 0] = col[inner > 0] * 0.35 + srgb2lin(rgb('#5A2228')) * 0.65
+    # beauty mark beside the mouth (character's right cheek), as in the concept art
+    mx, mz = -0.0345, zm + 0.0045
+    mole = ishead * (P_[:, 1] < -0.09) * smoothstep(0.0021, 0.0011, np.hypot(P_[:, 0] - mx, P_[:, 2] - mz))
+    col = col * (1 - 0.9 * mole[:, None]) + srgb2lin(rgb('#2A170F')) * 0.9 * mole[:, None]
     # inside of the mouth bag
     bag = ishead & (P_[:, 1] > -0.135) & (P_[:, 1] < -0.06) & (np.abs(P_[:, 2] - zm) < 0.03) & (np.abs(P_[:, 0]) < 0.02) & (N_[:, 1] > -0.15)
     col[bag] = srgb2lin(rgb('#3A1214'))
@@ -1213,16 +1268,19 @@ def tex_skin(head, body, L, size=2048):
         c_eye = np.where((ang < 10.5)[:, None], np.array([0.005, 0.004, 0.004]), c_eye)
         col[isball] = c_eye[isball]
         rough[isball] = 0.04
-        lash = ishead & ~isball & (r > 0.0120) & (r < 0.0148) & (v[:, 1] < -0.002) & (v[:, 2] > -0.0005)
-        col[lash] = col[lash] * 0.15 + srgb2lin(rgb('#120A08')) * 0.85
+        lash = ishead & ~isball & (r > 0.0118) & (r < 0.0168) & (v[:, 1] < -0.002) & (v[:, 2] > -0.0012)
+        col[lash] = col[lash] * 0.10 + srgb2lin(rgb('#100807')) * 0.90          # kohl-lined upper lids
+        # small outer wing
+        wing = ishead & ~isball & (sx * v[:, 0] > 0.010) & (sx * v[:, 0] < 0.0225) & (np.abs(v[:, 2] - 0.0006 * (sx * v[:, 0] - 0.010) / 0.001) < 0.0014) & (v[:, 1] < -0.002)
+        col[wing] = col[wing] * 0.15 + srgb2lin(rgb('#100807')) * 0.85
         lower = ishead & ~isball & (r > 0.0120) & (r < 0.0136) & (v[:, 1] < -0.004) & (v[:, 2] < -0.003)
         col[lower] = col[lower] * 0.55 + srgb2lin(rgb('#2A1810')) * 0.45
         # brow: curve in the x-z plane above the eye
         t = np.clip((sx * P_[:, 0] - 0.016) / 0.042, 0, 1)
-        bz = e[2] + 0.0165 + 0.009 * np.sin(t * math.pi * 0.85) - 0.002 * t
-        th = 0.0034 * (1 - t) + 0.0014 * t + 0.0006
+        bz = e[2] + 0.0128 + 0.0082 * np.sin(t * math.pi * 0.85) - 0.0022 * t
+        th = 0.0049 * (1 - t) + 0.0020 * t + 0.0008
         db = np.abs(P_[:, 2] - bz)
-        strokes = 0.6 + 0.4 * np.sin(P_[:, 0] * 2600 * sx + P_[:, 2] * 900)
+        strokes = 0.84 + 0.16 * np.sin(P_[:, 0] * 2600 * sx + P_[:, 2] * 900)
         brow = ishead & (sx * P_[:, 0] > 0.014) & (sx * P_[:, 0] < 0.060) & (P_[:, 1] < -0.07) & (db < th)
         bw = smoothstep(th, th * 0.5, db) * strokes * brow
         col = col * (1 - bw[:, None] * 0.9) + srgb2lin(rgb('#17100C')) * bw[:, None] * 0.9
@@ -1285,7 +1343,7 @@ def tex_dress(size=1024):
 def tex_legwear(stock, shoes, size=1024):
     pos, nrm, oid, fid = raster([stock, shoes], size); mask = oid >= 0
     P_ = pos.reshape(-1, 3); N_ = nrm.reshape(-1, 3); o = oid.ravel()
-    skin = srgb2lin(rgb('#93603F')); black = srgb2lin(rgb('#0B0A0C'))
+    skin = srgb2lin(rgb('#BC8561')); black = srgb2lin(rgb('#0B0A0C'))
     z = P_[:, 2]
     op = 0.58 + 0.30 * smoothstep(0.40, 0.56, z) + 0.30 * smoothstep(0.08, 0.03, z)
     op = np.clip(op, 0, 0.93)
