@@ -1046,17 +1046,15 @@ def make_morphs(head, L):
     keys['blink'] = d
     # mouth landmarks
     # lip crease: per-column most recessed point of the front lip surface
-    zg = fpt(0, 0, 1.4519, L)[2]
-    xs = np.linspace(-0.026, 0.026, 27); zcr = []
-    for x in xs:
-        m = skin & (np.abs(co[:, 0] - x) < 0.0015) & (co[:, 1] < -0.125) & (np.abs(co[:, 2] - zg + 0.001) < 0.0062)
-        pts = co[m]
-        if len(pts) < 3: zcr.append(np.nan); continue
-        pts = pts[np.argsort(pts[:, 2])]
-        # most recessed (max y) among the front-most layer
-        zcr.append(pts[np.argmax(pts[:, 1]), 2])
-    zcr = np.array(zcr); ok = ~np.isnan(zcr); zcr = np.interp(xs, xs[ok], zcr[ok])
-    zcr = np.convolve(np.pad(zcr, 2, mode='edge'), np.ones(5) / 5, mode='valid')
+    # the mouth line = the sharp edge loop where the lips meet (a height window used before found the wrong feature, about 2 cm too low, which also put the jaw hinge in the wrong place)
+    bm_ = bmesh.new(); bm_.from_mesh(head.data); bm_.edges.ensure_lookup_table(); mpts = []
+    for e_ in bm_.edges:
+        if len(e_.link_faces) != 2: continue
+        mid_ = (e_.verts[0].co + e_.verts[1].co) / 2
+        if abs(mid_.x) < 0.032 and 1.555 < mid_.z < 1.575 and mid_.y < -0.13 and math.degrees(e_.calc_face_angle(0.0)) > 35: mpts.append((mid_.x, mid_.z))
+    bm_.free(); mpts = np.array(mpts); cf_ = np.polyfit(mpts[:, 0], mpts[:, 1], 2)
+    xs = np.linspace(-0.026, 0.026, 27); zcr = np.polyval(cf_, xs)
+    log('mouth line fit', np.round(cf_, 4).tolist(), 'centre z', round(float(zcr[13]), 4), 'from', len(mpts), 'edges')
     MOUTH["xs"] = xs; MOUTH["zc"] = zcr; log("lip crease", np.round(zcr, 4).tolist())
     zm_x = np.interp(co[:, 0], xs, zcr)
     hinge = fpt(0, -0.005, 1.505, L)
@@ -1122,6 +1120,49 @@ def unwrap(objs, margin=0.004):
     bpy.ops.uv.pack_islands(margin=margin, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
 
+def cyl_uv(o, L):
+    """wrap the head once around the vertical axis: u = angle (0.5 = straight ahead), v = height. The crown (under the hat) gets its own small planar patch."""
+    me = o.data; co = verts_np(me)
+    top = co[co[:, 2] > 1.52]
+    cx, cy = (top[:, 0].min() + top[:, 0].max()) / 2, (top[:, 1].min() + top[:, 1].max()) / 2
+    zmin, zmax = co[:, 2].min(), co[:, 2].max(); zc = zmax - 0.02
+    uvl = me.uv_layers.active.data
+    eyes_c = [fpt(sx * 0.0329, -0.1216, 1.5344, L) for sx in (1, -1)]
+    for p in me.polygons:
+        vs = [co[me.loops[li].vertex_index] for li in p.loop_indices]
+        # eyeballs: the lid skin lies in front of the ball along the wrap direction, so the ball gets its own planar patch (front half) and the interior patch (back half)
+        ball = False
+        for k, e in enumerate(eyes_c):
+            if all(np.linalg.norm(np.asarray(v) - e) < 0.0140 for v in vs):
+                ball = True
+                if p.normal[1] < 0:
+                    u0 = 0.85 if k == 0 else 0.15
+                    for li, v in zip(p.loop_indices, vs):
+                        uvl[li].uv = (u0 + (v[0] - e[0]) * 2.44, 0.955 + (v[2] - e[2]) * 2.44)
+                else:
+                    for li, v in zip(p.loop_indices, vs):
+                        uvl[li].uv = (0.12 + v[0] * 3.0, 0.003 + (v[2] - 1.40) * 0.05)
+                break
+        if ball: continue
+        if max(v[2] for v in vs) > zc:      # crown: planar patch in the top strip
+            for li, v in zip(p.loop_indices, vs):
+                uvl[li].uv = (0.5 + (v[0] - cx) * 1.6, 0.955 + (v[1] - cy) * 0.16)
+            continue
+        # inward-facing / interior surfaces (mouth cavity, the backs of the lips, nostrils, eyeball backs) sit on or behind the wrap axis and would fold over the face:
+        # they get a small planar patch of their own in the bottom strip of the texture
+        cxp = sum(v[0] for v in vs) / len(vs); cyp = sum(v[1] for v in vs) / len(vs); czp = sum(v[2] for v in vs) / len(vs)
+        rc = math.hypot(cxp - cx, cyp - cy); ox, oy = (cxp - cx) / max(rc, 1e-6), (cyp - cy) / max(rc, 1e-6)
+        inward = (p.normal[0] * ox + p.normal[1] * oy) < -0.15
+        if (rc < 0.052 and 1.40 < czp < 1.60) or inward:      # mouth cavity (near the axis, mouth height) or anything facing inward anywhere (eyeball backs too)
+            for li, v in zip(p.loop_indices, vs):
+                uvl[li].uv = (0.12 + v[0] * 3.0, 0.003 + (v[2] - 1.40) * 0.05)
+            continue
+        us = [math.atan2(v[0] - cx, -(v[1] - cy)) / (2 * math.pi) + 0.5 for v in vs]
+        u0 = us[0]; us = [u + round(u0 - u) for u in us]       # keep every polygon in one piece across the seam
+        for li, u, v in zip(p.loop_indices, us, vs):
+            uvl[li].uv = (u, 0.02 + 0.89 * (v[2] - zmin) / (zc - zmin))
+    log('head UV: cylindrical, centre', round(cx, 4), round(cy, 4), 'z', round(zmin, 3), round(zmax, 3))
+
 def value_noise3(p, scale, seed=0):
     """smooth 3D value noise in [0,1] for an (N,3) array"""
     rng = np.random.default_rng(seed); G = rng.random((64, 64, 64))
@@ -1140,11 +1181,13 @@ def fbm3(p, scale, octaves=4, seed=0):
         s += a * value_noise3(p, scale * 2 ** o, seed + o); t += a; a *= 0.5
     return s / t
 
-def raster(objs, size, skip=None):
+def raster(objs, size, skip=None, key=None):
     """rasterise rest-pose surfaces into UV space: per-texel position, normal, object index, face index
-    skip: optional {object index: bool mask over polygons} of faces that live in another texture"""
+    skip: optional {object index: bool mask over polygons} of faces that live in another texture.
+    Triangles whose UVs run past 0..1 (the one seam of a wrapped UV map) are drawn again shifted by one texture width."""
     pos = np.zeros((size, size, 3), np.float32); nrm = np.zeros((size, size, 3), np.float32)
     oid = np.full((size, size), -1, np.int32); fid = np.full((size, size), -1, np.int32)
+    kbuf = np.full((size, size), -1e9, np.float32)
     for k, o in enumerate(objs):
         me = o.data; me.calc_loop_triangles()
         co = verts_np(me)
@@ -1155,26 +1198,36 @@ def raster(objs, size, skip=None):
         for lt in me.loop_triangles:
             if sk is not None and sk[lt.polygon_index]: continue
             li = lt.loops; vi = lt.vertices
-            t = uv[list(li)]
-            x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int)
-            x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, size - 1), min(y1, size - 1)
-            if x1 < x0 or y1 < y0: continue
-            xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-            P_ = np.stack([xs.ravel(), ys.ravel()], 1).astype(float)
-            a, b, c = t
-            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
-            if abs(d) < 1e-12: continue
-            l1 = ((b[1] - c[1]) * (P_[:, 0] - c[0]) + (c[0] - b[0]) * (P_[:, 1] - c[1])) / d
-            l2 = ((c[1] - a[1]) * (P_[:, 0] - c[0]) + (a[0] - c[0]) * (P_[:, 1] - c[1])) / d
-            l3 = 1 - l1 - l2
-            e = -0.02
-            m = (l1 >= e) & (l2 >= e) & (l3 >= e)
-            if not m.any(): continue
-            L_ = np.stack([l1[m], l2[m], l3[m]], 1)
-            px = P_[m].astype(int)
-            pos[px[:, 1], px[:, 0]] = L_ @ co[list(vi)]
-            nrm[px[:, 1], px[:, 0]] = L_ @ vn[list(vi)]
-            oid[px[:, 1], px[:, 0]] = k; fid[px[:, 1], px[:, 0]] = lt.polygon_index
+            t0 = uv[list(li)]
+            shifts = [0.0]
+            if t0[:, 0].max() > size - 1: shifts.append(-float(size))
+            if t0[:, 0].min() < 0: shifts.append(float(size))
+            for sh in shifts:
+                t = t0 + np.array([sh, 0.0])
+                x0, y0 = np.floor(t.min(0)).astype(int); x1, y1 = np.ceil(t.max(0)).astype(int)
+                x0, y0 = max(x0, 0), max(y0, 0); x1, y1 = min(x1, size - 1), min(y1, size - 1)
+                if x1 < x0 or y1 < y0: continue
+                xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+                P_ = np.stack([xs.ravel(), ys.ravel()], 1).astype(float)
+                a, b, c = t
+                d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+                if abs(d) < 1e-12: continue
+                l1 = ((b[1] - c[1]) * (P_[:, 0] - c[0]) + (c[0] - b[0]) * (P_[:, 1] - c[1])) / d
+                l2 = ((c[1] - a[1]) * (P_[:, 0] - c[0]) + (a[0] - c[0]) * (P_[:, 1] - c[1])) / d
+                l3 = 1 - l1 - l2
+                e = -0.02
+                m = (l1 >= e) & (l2 >= e) & (l3 >= e)
+                if not m.any(): continue
+                L_ = np.stack([l1[m], l2[m], l3[m]], 1)
+                px = P_[m].astype(int)
+                pp = L_ @ co[list(vi)]
+                if key is not None:
+                    kk = key(pp).astype(np.float32); keep = kk >= kbuf[px[:, 1], px[:, 0]] - 1e-6
+                    if not keep.any(): continue
+                    px = px[keep]; pp = pp[keep]; L_ = L_[keep]; kbuf[px[:, 1], px[:, 0]] = kk[keep]
+                pos[px[:, 1], px[:, 0]] = pp
+                nrm[px[:, 1], px[:, 0]] = L_ @ vn[list(vi)]
+                oid[px[:, 1], px[:, 0]] = k; fid[px[:, 1], px[:, 0]] = lt.polygon_index
     return pos, nrm, oid, fid
 
 def dilate(img, mask, iters=6):
@@ -1193,7 +1246,7 @@ def save_img(arr, name, srgb=True):
     """arr: HxWxC float in 0..1 (already in output space); written with bpy (no PIL), PNG"""
     a = np.clip(np.asarray(arr, dtype=np.float32), 0, 1)
     if name.endswith('_normal'):  # keep tangent-space detail subtle; strong maps read as stripes in real-time
-        k = {'skin_normal': 0.3, 'dress_normal': 0.45, 'hair_normal': 0.3}.get(name, 1.0)
+        k = {'skin_normal': 0.3, 'face_normal': 0.2, 'dress_normal': 0.45, 'hair_normal': 0.3}.get(name, 1.0)
         v = (a[..., :3] - 0.5) * 2; v[..., :2] *= k
         v /= np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9; a = np.clip(v * 0.5 + 0.5, 0, 1)
     H, W = a.shape[:2]; C = a.shape[2]
@@ -1239,29 +1292,50 @@ def prep_ref():
     k = np.clip(lb / lm, 0.55, 1.6) ** 0.65
     raw = a.copy()
     a[y0:y1, x0:x1] = c / k[..., None]
+    # smooth skin layer: the photo's skin with the features (eyes, brows, nostrils, lips) filled in from their surroundings and then blurred, so the face is even and has no blotches
+    c = a[y0:y1, x0:x1]; feat = np.zeros(c.shape[:2], np.float32)
+    for (fx0, fx1, fy0, fy1) in ((630, 735, 262, 358), (682, 810, 395, 500), (690, 745, 396, 428)): feat[fy0 - y0:fy1 - y0, fx0 - x0:fx1 - x0] = 1.0     # brows+eye, mouth, nostrils
+    ok = (((c[..., 0] > 0.10) & (c[..., 0] > c[..., 2] * 1.2)).astype(np.float32)) * (1 - feat)
+    def nblur(rr):
+        num = c * ok[..., None]; den = ok.copy()
+        for _ in range(3): num = box_blur(num, rr); den = box_blur(den, rr)
+        return num / np.maximum(den[..., None], 1e-3), den
+    s_fine, d_fine = nblur(14); s_wide, d_wide = nblur(42)        # a fine blur where there is skin around, a wide one to fill the feature holes
+    wf = (np.clip((d_fine - 0.02) / 0.23, 0, 1) ** 1.0)[..., None]
+    soft = s_fine * wf + s_wide * (1 - wf)
+    lumv = (soft @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]; soft = lumv + (soft - lumv) * 0.92          # a touch less saturated
+    soft_full = a.copy(); soft_full[y0:y1, x0:x1] = soft
+    mid = a.copy(); mid[y0:y1, x0:x1] = box_blur(a[y0:y1, x0:x1], 2)
     patch = a[350:420, 650:700].reshape(-1, 3); tone = np.median(patch, 0)
     log('reference photo ready, skin tone', np.round(lin2srgb(tone) * 255).astype(int).tolist())
-    return {'img': a, 'raw': raw, 'tone': tone}
+    return {'img': a, 'raw': raw, 'soft': soft_full, 'mid': mid, 'tone': tone}
 
 def sample_ref(a, u, v):
     H, W = a.shape[:2]; u = np.clip(u, 0, W - 1.001); v = np.clip(v, 0, H - 1.001)
     x0 = np.floor(u).astype(int); y0 = np.floor(v).astype(int); fx = (u - x0)[:, None]; fy = (v - y0)[:, None]
     return (a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x0 + 1] * fx * (1 - fy) + a[y0 + 1, x0] * (1 - fx) * fy + a[y0 + 1, x0 + 1] * fx * fy)
 
-def tex_skin(head, body, L, size=2048):
-    pos, nrm, oid, fid = raster([head, body], size); mask = oid >= 0
-    P_ = pos.reshape(-1, 3); N_ = nrm.reshape(-1, 3)
+def tex_skin(head, body, L):
     REF = prep_ref()
+    face = tex_skin_pass([head], L, 2048, True, REF, 'face')
+    skin = tex_skin_pass([body], L, 1024, False, REF, 'skin')
+    return face, skin
+
+def tex_skin_pass(objs, L, size, is_head, REF, name):
+    # for the head: where surfaces overlap in the wrapped UV map the one farthest from the head's axis (the outside one) wins
+    pos, nrm, oid, fid = raster(objs, size, key=(lambda P: np.hypot(P[:, 0] - 0.0003, P[:, 1] + 0.0634)) if is_head else None); mask = oid >= 0
+    P_ = pos.reshape(-1, 3); N_ = nrm.reshape(-1, 3)
+    rowi = np.repeat(np.arange(size), size)                       # texture row of every texel (v), to tell the side patches (bottom strip) from the wrapped face
     base = REF['tone'] if REF else srgb2lin(rgb('#BC8561'))     # the photo's own skin tone (or the warm wheatish concept tone)
     n1 = fbm3(P_, 40, 4, 1); n2 = fbm3(P_, 220, 2, 2)
-    col = np.tile(base, (len(P_), 1)) * (0.93 + 0.12 * n1[:, None]) * (0.97 + 0.05 * n2[:, None])
+    col = np.tile(base, (len(P_), 1)) * ((0.985 + 0.03 * n1[:, None]) * (0.992 + 0.016 * n2[:, None]) if is_head else (0.93 + 0.12 * n1[:, None]) * (0.97 + 0.05 * n2[:, None]))      # an even face: almost no blotchiness
     rough = 0.52 + 0.08 * (n2 - 0.5)
     E = [fpt(sx * 0.0329, -0.1216, 1.5344, L) for sx in (1, -1)]
-    ishead = (oid.ravel() == 0)
+    ishead = (oid.ravel() == 0) & is_head
     # cheeks and nose warmth
     for sx in (1, -1):
         g = np.exp(-np.sum((P_ - fpt(sx * 0.045, -0.115, 1.495, L)) ** 2, 1) / (2 * 0.022 ** 2)) * ishead
-        col = col * (1 - 0.30 * g[:, None]) + srgb2lin(rgb('#C25F55')) * 0.30 * g[:, None]      # soft rose blush
+        col = col * (1 - 0.12 * g[:, None]) + srgb2lin(rgb('#C25F55')) * 0.12 * g[:, None]      # soft rose blush
         # nose bridge / forehead a touch lighter, eye sockets a touch deeper
         g2 = np.exp(-np.sum((P_ - fpt(sx * 0.030, -0.120, 1.545, L)) ** 2, 1) / (2 * 0.011 ** 2)) * ishead
         col = col * (1 - 0.12 * g2[:, None]) + srgb2lin(rgb('#8A5A40')) * 0.12 * g2[:, None]
@@ -1281,6 +1355,7 @@ def tex_skin(head, body, L, size=2048):
     rough = rough * (1 - lipm) + 0.28 * lipm
     inner = ((P_[:, 2] > zm_x - 0.0006) & (P_[:, 2] < zm_x + 0.0012) & (np.abs(P_[:, 0]) < 0.0225) & (P_[:, 1] < -0.13)) * ishead
     col[inner > 0] = col[inner > 0] * 0.35 + srgb2lin(rgb('#5A2228')) * 0.65
+    w = np.zeros(len(P_), np.float32)
     if REF:     # the real face: skin, brows, lips, philtrum, chin from the photo; the eyeballs and lid lines stay procedural (they must catch light)
         ex = abs(E[0][0]); ez = E[0][2]; sxp = (REF_MID - REF_EYE[0]) / ex; szp = (REF_MOUTH_Y - REF_EYE[1]) / (ez - zm)
         # piecewise vertical map (mouth line = photo row 462). The photo's lips and chin are taller than this mesh's, so each zone gets its own scale:
@@ -1288,34 +1363,37 @@ def tex_skin(head, body, L, size=2048):
         d = P_[:, 2] - zm; up = np.maximum(d, 0.0); dn = np.maximum(-d, 0.0)
         # above the lip the mesh nose is longer than the photographed one, so the nose is anchored feature by feature (measured on the mesh):
         #   nose base 0.0355 m above the mouth line <-> photo row 425, nose tip 0.0565 m <-> row 405, eye line <-> row 329
-        szp3 = (405.0 - REF_EYE[1]) / (ez - zm - 0.0565)
+        szp3 = (405.0 - REF_EYE[1]) / (ez - zm - 0.038)
         v_above = np.where(up < 0.0085, REF_MOUTH_Y - up * 1529.0,
-                  np.where(up < 0.0355, 449.0 - (up - 0.0085) * (24.0 / 0.027),
-                  np.where(up < 0.0565, 425.0 - (up - 0.0355) * (20.0 / 0.021),
-                  np.where(up < ez - zm, 405.0 - (up - 0.0565) * szp3, REF_EYE[1] - (up - (ez - zm)) * 1900.0))))      # above the eye line the brows keep a natural scale
+                  np.where(up < 0.031, 449.0 - (up - 0.0085) * (25.0 / 0.0225),
+                  np.where(up < 0.038, 424.0 - (up - 0.031) * (19.0 / 0.007),
+                  np.where(up < ez - zm, 405.0 - (up - 0.038) * szp3, REF_EYE[1] - (up - (ez - zm)) * 1900.0))))      # above the eye line the brows keep a natural scale
         v = np.where(d >= 0, v_above,
-                     np.where(dn < 0.0115, REF_MOUTH_Y + dn * 2870.0, np.where(dn < 0.0405, REF_MOUTH_Y + 33.0 + (dn - 0.0115) * 2172.0, REF_MOUTH_Y + 96.0 + (dn - 0.0405) * 2172.0)))
+                     np.where(dn < 0.0115, REF_MOUTH_Y + dn * 2870.0, np.where(dn < 0.0605, REF_MOUTH_Y + 33.0 + (dn - 0.0115) * 1286.0, REF_MOUTH_Y + 96.0 + (dn - 0.0605) * 1286.0)))
         sx_loc = sxp + (2430.0 - sxp) * smoothstep(0.034, 0.012, np.abs(d))       # the photo's mouth is a little wider than the mesh's: widen the sampling around the lips
         u = REF_MID - np.abs(P_[:, 0]) * sx_loc
         vtop = 262.0 + np.clip((u - 690.0) * 0.72, 0, 60) + 6.0      # the photo has the hat brim shadow falling diagonally across its forehead: stay below that edge
-        w = smoothstep(0.052, 0.040, np.abs(P_[:, 0])) * smoothstep(vtop - 8.0, vtop + 8.0, v) * smoothstep(-0.0445, -0.036, d) * smoothstep(-0.2, -0.45, N_[:, 1]) * (P_[:, 1] < -0.06) * ishead
+        w = smoothstep(0.052, 0.040, np.abs(P_[:, 0])) * smoothstep(vtop - 8.0, vtop + 8.0, v) * smoothstep(-0.0615, -0.052, d) * smoothstep(-0.2, -0.45, N_[:, 1]) * (P_[:, 1] < -0.06) * ishead
         u_edge = 630.0 + np.maximum(v - 420.0, 0.0) * 0.75       # measured face edge in the photo (x pixel) for each row
         w = w * smoothstep(u_edge, u_edge + 14.0, u)
         for e_ in E: w = w * smoothstep(0.0195, 0.027, np.linalg.norm(P_ - e_, axis=1))
-        pc = sample_ref(REF['img'], u, v)
         lw = (smoothstep(0.034, 0.024, np.abs(P_[:, 0])) * smoothstep(-0.0145, -0.0105, d) * smoothstep(0.0125, 0.0085, d)).astype(np.float32)[:, None]      # the lips keep their own photographed colour
-        pc = pc * (1 - lw) + sample_ref(REF['raw'], u, v) * lw
-        pc = pc * np.array([0.93, 0.90, 0.86], np.float32)      # a little deeper and warmer, to sit in our lighting
+        bt = (smoothstep(266.0, 274.0, v) * smoothstep(306.0, 296.0, v)).astype(np.float32)[:, None]          # brow band of the photo
+        nt = (smoothstep(398.0, 404.0, v) * smoothstep(430.0, 424.0, v) * smoothstep(692.0, 702.0, u)).astype(np.float32)[:, None]      # nostril band
+        tot = np.clip(lw + bt + nt, 0, 1); den_ = np.maximum(lw + bt + nt, 1e-4)
+        detail = (sample_ref(REF['raw'], u, v) * lw + sample_ref(REF['mid'], u, v) * (bt + nt)) / den_
+        pc = sample_ref(REF['soft'], u, v) * (1 - tot) + detail * tot                                          # even skin everywhere, real detail only on lips / brows / nostrils
+        pc = pc * np.array([0.96, 0.94, 0.91], np.float32)      # a touch deeper, to sit in our lighting
         col = col * (1 - w[:, None]) + pc * w[:, None]
         rough = rough * (1 - 0.5 * w) + 0.5 * 0.5 * w
         log('reference face applied: px/m', round(sxp), round(szp), 'texels', int((w > 0.5).sum()))
     # beauty mark beside the mouth (character's right cheek), as in the concept art
-    mole_e = 0.0115 + (REF_MOLE[1] - (REF_MOUTH_Y + 33.0)) / 2172.0 if REF else 0.0
+    mole_e = 0.0115 + (REF_MOLE[1] - (REF_MOUTH_Y + 33.0)) / 1286.0 if REF else 0.0
     mx, mz = (-(REF_MID - REF_MOLE[0]) / (sxp + (2430.0 - sxp) * float(smoothstep(0.034, 0.012, mole_e))), zm - mole_e) if REF else (-0.0345, zm + 0.0045)      # the mole sits where it does in the photo (viewer-left of centre, below the lip)
     mole = ishead * (P_[:, 1] < -0.09) * smoothstep(0.0021, 0.0011, np.hypot(P_[:, 0] - mx, P_[:, 2] - mz))
     col = col * (1 - 0.9 * mole[:, None]) + srgb2lin(rgb('#2A170F')) * 0.9 * mole[:, None]
     # inside of the mouth bag
-    bag = ishead & (P_[:, 1] > -0.135) & (P_[:, 1] < -0.06) & (np.abs(P_[:, 2] - zm) < 0.011) & (np.abs(P_[:, 0]) < 0.02) & (N_[:, 1] > -0.15)
+    bag = ishead & (rowi < 0.021 * size) & (P_[:, 1] > -0.135) & (P_[:, 1] < -0.06) & (np.abs(P_[:, 2] - zm) < 0.011) & (np.abs(P_[:, 0]) < 0.02) & (N_[:, 1] > -0.15)
     col[bag] = srgb2lin(rgb('#3A1214'))
     # eyes, lash line, brows
     eye = np.zeros(len(P_), bool)
@@ -1350,17 +1428,17 @@ def tex_skin(head, body, L, size=2048):
         grain = 0.88 + 0.12 * fbm3(P_ * np.array([1, 1, 1]), 1400, 2, 5)
         taper = smoothstep(0.0, 0.18, t) * smoothstep(1.02, 0.80, t) * 0.35 + 0.65
         brow = ishead & (sx * P_[:, 0] > 0.012) & (sx * P_[:, 0] < 0.062) & (P_[:, 1] < -0.07) & (db < th * 1.5)
-        bw = smoothstep(th * 1.15, th * 0.15, db) * grain * taper * brow * (0.0 if REF else 1.0)      # the photo supplies the brows when a reference is given
-        col = col * (1 - bw[:, None] * 0.93) + srgb2lin(rgb('#1E130D')) * bw[:, None] * 0.93
+        bw = smoothstep(th * 1.15, th * 0.15, db) * grain * taper * brow * (1.0 - np.clip(2.5 * w, 0, 1)) * smoothstep(0.98, 0.70, t)      # the tail of the brow fades out instead of streaking to the temple      # the photo supplies the brows where it can; the procedural brow fills in the rest
+        col = col * (1 - bw[:, None] * 0.85) + srgb2lin(rgb('#2A1C14')) * bw[:, None] * 0.85
         rough = rough * (1 - bw) + 0.7 * bw
     # finger nails: slightly lighter, glossier at fingertips (body object)
     col = col.reshape(size, size, 3); rough = rough.reshape(size, size)
     col = dilate(col, mask); 
     bc = lin2srgb(col)
     hmap = (n2.reshape(size, size) - 0.5)
-    nm = height_to_normal(hmap, 1.2)
+    nm = height_to_normal(hmap, 0.4 if is_head else 1.2)
     orm = np.stack([np.ones((size, size)), dilate(rough[..., None], mask)[..., 0], np.zeros((size, size))], -1)
-    return save_img(bc, 'skin_baseColor'), save_img(nm, 'skin_normal', False), save_img(orm, 'skin_orm', False)
+    return save_img(bc, name + '_baseColor'), save_img(nm, name + '_normal', False), save_img(orm, name + '_orm', False)
 
 def tex_hair(size=2048):
     rng = np.random.default_rng(11)
@@ -1524,7 +1602,7 @@ def stage_materials(head, body, hair, dress, stock, shoes, hat, folder, tab, L):
     for o in (head, body, dress, stock, shoes, hat, folder, tab):
         while o.data.uv_layers: o.data.uv_layers.remove(o.data.uv_layers[0])
         o.data.uv_layers.new(name='UVMap')
-    unwrap([head, body], 0.003); unwrap([dress], 0.004); unwrap([stock, shoes], 0.004)
+    unwrap([body], 0.003); cyl_uv(head, L); unwrap([dress], 0.004); unwrap([stock, shoes], 0.004)
     # tablet screen gets planar UVs; everything else of the props/hat shares one atlas
     tp = face_parts(tab); scr = tp == 30
     unwrap([hat, folder, tab], 0.003)
@@ -1538,17 +1616,18 @@ def stage_materials(head, body, hair, dress, stock, shoes, hat, folder, tab, L):
                 vv = co[tab.data.loops[li].vertex_index]
                 uvl[li].uv = ((vv[1] - y0) / (y1 - y0), (vv[2] - z0) / (z1 - z0))
     log('textures...')
-    sk = tex_skin(head, body, L); log('skin tex')
+    fk, sk = tex_skin(head, body, L); log('skin tex')
     hr = tex_hair(); log('hair tex')
     dr = tex_dress(); lw = tex_legwear(stock, shoes); ac = tex_accessories(hat, folder, tab); sc = tex_screen()
     M = dict(
+        face=make_material('M_Face', *fk),
         skin=make_material('M_Skin', *sk),
         hair=make_material('M_Hair', *hr, alpha_clip=0.5, double=True),
         dress=make_material('M_Dress', *dr, double=True),
         leg=make_material('M_Legwear', *lw, double=True),
         acc=make_material('M_Accessories', *ac, double=True),
         screen=make_material('TabletScreen', sc, emissive=True))
-    for o in (head, body): assign(o, M['skin'])
+    assign(head, M['face']); assign(body, M['skin'])
     assign(hair, M['hair']); assign(dress, M['dress'])
     for o in (stock, shoes): assign(o, M['leg'])
     for o in (hat, folder): assign(o, M['acc'])

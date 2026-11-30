@@ -256,18 +256,18 @@ async function start() {
   }
   let gm = null, glbState = 'loading';
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(base + 'assets/models/mayla.glb?v=10', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(base + 'assets/models/mayla.glb?v=11', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
-    const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
+    const ROUGH = { M_Skin: 0.55, M_Face: 0.58, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
       if (!o.isMesh) return; o.frustumCulled = false; const m = o.material; if (m.map) m.map.anisotropy = aniso;
       if (m.name === 'TabletScreen') return;
-      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin') m.color.setScalar(1.04); m.envMapIntensity = m.name === 'M_Dress' ? 0.55 : 0.4; m.needsUpdate = true;      // a touch of the hall's reflections on her
+      m.metalnessMap = null; m.metalness = 0; m.roughnessMap = null; m.roughness = ROUGH[m.name] || 0.7; if (m.name === 'M_Skin' || m.name === 'M_Face') m.color.setScalar(1.0); m.envMapIntensity = m.name === 'M_Dress' ? 0.55 : 0.4; m.needsUpdate = true;      // a touch of the hall's reflections on her
     });
     const mixer = new THREE.AnimationMixer(root), act = {};
     gltf.animations.forEach((c) => { act[c.name] = mixer.clipAction(c); });
     ['Welcome', 'TabletShow'].forEach((n) => { if (act[n]) { act[n].setLoop(THREE.LoopOnce, 1); act[n].clampWhenFinished = true; } });
-    const key = new THREE.PointLight(0xffe9d2, 0.7, 0.9, 1.6); holder.add(key); key.position.set(0.05, 0.18, 0.25);        // a soft warm key light that travels with her
+    const key = new THREE.PointLight(0xfff4ea, 0.55, 0.9, 1.6); holder.add(key); key.position.set(0.05, 0.18, 0.25);        // a soft warm key light that travels with her
     // she rides a red hoverboard instead of walking: ride (position + facing) > lean (pitch/roll about the ground line) > board + Layla standing on its deck
     const U = MAYLA_H / 1.7, board = buildHoverboard(U), DECK = board.deck * U;
     const ride = new THREE.Group(), lean = new THREE.Group(); ride.add(lean); lean.add(board.group, holder); holder.position.y = DECK; scene.add(ride);

@@ -32,7 +32,7 @@ function layout({ file, title, desc, body, depth = 0, lobby = false, extraScript
 <meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=Jost:wght@200;300;400;500&display=swap" media="print" onload="this.media='all'">
-${lobby ? `<link rel="modulepreload" href="${p}assets/vendor/three.module.min.js"><link rel="modulepreload" href="${p}assets/vendor/GLTFLoader.js"><link rel="modulepreload" href="${p}assets/vendor/meshopt_decoder.js"><link rel="modulepreload" href="${p}assets/vendor/BufferGeometryUtils.js"><link rel="modulepreload" href="${p}assets/js/hall3d.js?v=3"><link rel="modulepreload" href="${p}assets/js/lobby3d.js?v=${V}"><link rel="preload" as="fetch" href="${p}assets/models/mayla.glb?v=10" crossorigin>` : ''}
+${lobby ? `<link rel="modulepreload" href="${p}assets/vendor/three.module.min.js"><link rel="modulepreload" href="${p}assets/vendor/GLTFLoader.js"><link rel="modulepreload" href="${p}assets/vendor/meshopt_decoder.js"><link rel="modulepreload" href="${p}assets/vendor/BufferGeometryUtils.js"><link rel="modulepreload" href="${p}assets/js/hall3d.js?v=3"><link rel="modulepreload" href="${p}assets/js/lobby3d.js?v=${V}"><link rel="preload" as="fetch" href="${p}assets/models/mayla.glb?v=11" crossorigin>` : ''}
 <link rel="stylesheet" href="${p}assets/css/style.css?v=${V}">
 ${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld)}</script>` : ''}
 </head>
