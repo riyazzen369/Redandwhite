@@ -836,7 +836,7 @@ async function start() {
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
   // the hall is on screen: lift the loader now. Layla's 3D model streams in behind it (preloaded by the page head); if it fails, the photo guide steps in.
   if (/[?&]puppet=1/.test(location.search) || wantPlate) { glbState = 'failed'; loadPuppet(); }
-  else (/[?&]model=3d/.test(location.search) ? loadGlbMayla() : loadPhotoLayla().catch((e) => { console.warn('photo Layla unavailable, trying the 3D model', e); return loadGlbMayla(); })).then((g) => { gm = g; glbState = 'ready'; wake(); }).catch((e) => { console.warn('3D Layla unavailable, using the photo guide', e); glbState = 'failed'; loadPuppet(); wake(); });
+  else (/[?&]model=photo/.test(location.search) ? loadPhotoLayla().catch((e) => { console.warn('photo Layla unavailable, trying the 3D model', e); return loadGlbMayla(); }) : loadGlbMayla()).then((g) => { gm = g; glbState = 'ready'; wake(); }).catch((e) => { console.warn('3D Layla unavailable, using the photo guide', e); glbState = 'failed'; loadPuppet(); wake(); });
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 450);
   // the shop's glass doors slide open straight away
   const gd = $('glassdoor');
