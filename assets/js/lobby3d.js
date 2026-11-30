@@ -520,6 +520,9 @@ async function start() {
       ? 'That is our design vault! Would you like to <span class="hl">explore it again</span>, or <span class="hl2">create your own interior design</span> with us?'
       : 'Welcome! Would you like to <span class="hl">explore our design vault</span> of six signature interiors, or <span class="hl2">create your own interior design</span> with us?';
     popReview.textContent = mode === 'end' ? '↺ Explore the vault again' : '▶ Explore the design vault (6 designs)';
+    const pBook = $('pop-book'), pBuild = $('pop-build');
+    if (pBook) pBook.hidden = mode !== 'end';
+    if (pBuild) pBuild.textContent = mode === 'end' ? 'Create your own interior design now' : 'Create your own interior design with us';
     pop.dataset.mode = mode; popPos = pos; pop.hidden = false; void pop.offsetWidth; pop.classList.add('on');
     sayHide(); intro.classList.add('off'); wake();
   }
@@ -613,6 +616,8 @@ async function start() {
     if (wasEnd || pos > 0.05) { sayHide(); cutToStart(tourStart); } else tourStart();
   }
   popReview.addEventListener('click', startReview);
+  const popBuildBtn = $('pop-build');
+  if (popBuildBtn) popBuildBtn.addEventListener('click', () => { const m = pop.dataset.mode || 'start'; hidePop(); if (window.RWPlanner) window.RWPlanner.open({ onClose: () => showPop(m) }); else location.href = 'contact.html#book'; });
   // Layla's welcome film (the studio's own clip): a full-screen player that loads only when asked for
   const film = $('film'), filmv = $('filmv'), filmBtn = $('pop-film');
   if (film) document.body.appendChild(film);      // page level, above the header
