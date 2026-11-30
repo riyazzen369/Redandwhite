@@ -1286,8 +1286,14 @@ def tex_skin(head, body, L, size=2048):
         # piecewise vertical map (mouth line = photo row 462). The photo's lips and chin are taller than this mesh's, so each zone gets its own scale:
         #   upper lip 0.0085 m <-> 13 px, lower lip 0.0115 m <-> 33 px, chin (lower lip edge to jaw edge, 0.029 m) <-> 63 px; above the lip the eye line fixes the scale
         d = P_[:, 2] - zm; up = np.maximum(d, 0.0); dn = np.maximum(-d, 0.0)
-        szp2 = (REF_MOUTH_Y - 13.0 - REF_EYE[1]) / (ez - zm - 0.0085)
-        v = np.where(d >= 0, np.where(up < 0.0085, REF_MOUTH_Y - up * 1529.0, REF_MOUTH_Y - 13.0 - (up - 0.0085) * szp2),
+        # above the lip the mesh nose is longer than the photographed one, so the nose is anchored feature by feature (measured on the mesh):
+        #   nose base 0.0355 m above the mouth line <-> photo row 425, nose tip 0.0565 m <-> row 405, eye line <-> row 329
+        szp3 = (405.0 - REF_EYE[1]) / (ez - zm - 0.0565)
+        v_above = np.where(up < 0.0085, REF_MOUTH_Y - up * 1529.0,
+                  np.where(up < 0.0355, 449.0 - (up - 0.0085) * (24.0 / 0.027),
+                  np.where(up < 0.0565, 425.0 - (up - 0.0355) * (20.0 / 0.021),
+                  np.where(up < ez - zm, 405.0 - (up - 0.0565) * szp3, REF_EYE[1] - (up - (ez - zm)) * 1900.0))))      # above the eye line the brows keep a natural scale
+        v = np.where(d >= 0, v_above,
                      np.where(dn < 0.0115, REF_MOUTH_Y + dn * 2870.0, np.where(dn < 0.0405, REF_MOUTH_Y + 33.0 + (dn - 0.0115) * 2172.0, REF_MOUTH_Y + 96.0 + (dn - 0.0405) * 2172.0)))
         sx_loc = sxp + (2430.0 - sxp) * smoothstep(0.034, 0.012, np.abs(d))       # the photo's mouth is a little wider than the mesh's: widen the sampling around the lips
         u = REF_MID - np.abs(P_[:, 0]) * sx_loc
