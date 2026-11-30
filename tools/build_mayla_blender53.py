@@ -1237,10 +1237,11 @@ def prep_ref():
     skin = ((c[..., 0] > 0.10) & (c[..., 0] > c[..., 2] * 1.2)).astype(np.float32)
     lb = box_blur(lum * skin, 36) / np.maximum(box_blur(skin, 36), 1e-3); lm = float(np.median(lum[skin > 0.5]))
     k = np.clip(lb / lm, 0.55, 1.6) ** 0.65
+    raw = a.copy()
     a[y0:y1, x0:x1] = c / k[..., None]
     patch = a[350:420, 650:700].reshape(-1, 3); tone = np.median(patch, 0)
     log('reference photo ready, skin tone', np.round(lin2srgb(tone) * 255).astype(int).tolist())
-    return {'img': a, 'tone': tone}
+    return {'img': a, 'raw': raw, 'tone': tone}
 
 def sample_ref(a, u, v):
     H, W = a.shape[:2]; u = np.clip(u, 0, W - 1.001); v = np.clip(v, 0, H - 1.001)
@@ -1282,21 +1283,33 @@ def tex_skin(head, body, L, size=2048):
     col[inner > 0] = col[inner > 0] * 0.35 + srgb2lin(rgb('#5A2228')) * 0.65
     if REF:     # the real face: skin, brows, lips, philtrum, chin from the photo; the eyeballs and lid lines stay procedural (they must catch light)
         ex = abs(E[0][0]); ez = E[0][2]; sxp = (REF_MID - REF_EYE[0]) / ex; szp = (REF_MOUTH_Y - REF_EYE[1]) / (ez - zm)
-        u = REF_MID - np.abs(P_[:, 0]) * sxp; v = REF_MOUTH_Y - (P_[:, 2] - zm) * szp
+        # piecewise vertical map (mouth line = photo row 462). The photo's lips and chin are taller than this mesh's, so each zone gets its own scale:
+        #   upper lip 0.0085 m <-> 13 px, lower lip 0.0115 m <-> 33 px, chin (lower lip edge to jaw edge, 0.029 m) <-> 63 px; above the lip the eye line fixes the scale
+        d = P_[:, 2] - zm; up = np.maximum(d, 0.0); dn = np.maximum(-d, 0.0)
+        szp2 = (REF_MOUTH_Y - 13.0 - REF_EYE[1]) / (ez - zm - 0.0085)
+        v = np.where(d >= 0, np.where(up < 0.0085, REF_MOUTH_Y - up * 1529.0, REF_MOUTH_Y - 13.0 - (up - 0.0085) * szp2),
+                     np.where(dn < 0.0115, REF_MOUTH_Y + dn * 2870.0, np.where(dn < 0.0405, REF_MOUTH_Y + 33.0 + (dn - 0.0115) * 2172.0, REF_MOUTH_Y + 96.0 + (dn - 0.0405) * 2172.0)))
+        sx_loc = sxp + (2430.0 - sxp) * smoothstep(0.034, 0.012, np.abs(d))       # the photo's mouth is a little wider than the mesh's: widen the sampling around the lips
+        u = REF_MID - np.abs(P_[:, 0]) * sx_loc
         vtop = 262.0 + np.clip((u - 690.0) * 0.72, 0, 60) + 6.0      # the photo has the hat brim shadow falling diagonally across its forehead: stay below that edge
-        w = smoothstep(0.052, 0.040, np.abs(P_[:, 0])) * smoothstep(vtop - 8.0, vtop + 8.0, v) * smoothstep(532.0, 508.0, v) * smoothstep(-0.2, -0.45, N_[:, 1]) * (P_[:, 1] < -0.06) * ishead
+        w = smoothstep(0.052, 0.040, np.abs(P_[:, 0])) * smoothstep(vtop - 8.0, vtop + 8.0, v) * smoothstep(-0.0445, -0.036, d) * smoothstep(-0.2, -0.45, N_[:, 1]) * (P_[:, 1] < -0.06) * ishead
+        u_edge = 630.0 + np.maximum(v - 420.0, 0.0) * 0.75       # measured face edge in the photo (x pixel) for each row
+        w = w * smoothstep(u_edge, u_edge + 14.0, u)
         for e_ in E: w = w * smoothstep(0.0195, 0.027, np.linalg.norm(P_ - e_, axis=1))
         pc = sample_ref(REF['img'], u, v)
+        lw = (smoothstep(0.034, 0.024, np.abs(P_[:, 0])) * smoothstep(-0.0145, -0.0105, d) * smoothstep(0.0125, 0.0085, d)).astype(np.float32)[:, None]      # the lips keep their own photographed colour
+        pc = pc * (1 - lw) + sample_ref(REF['raw'], u, v) * lw
         pc = pc * np.array([0.93, 0.90, 0.86], np.float32)      # a little deeper and warmer, to sit in our lighting
         col = col * (1 - w[:, None]) + pc * w[:, None]
         rough = rough * (1 - 0.5 * w) + 0.5 * 0.5 * w
         log('reference face applied: px/m', round(sxp), round(szp), 'texels', int((w > 0.5).sum()))
     # beauty mark beside the mouth (character's right cheek), as in the concept art
-    mx, mz = (-(REF_MID - REF_MOLE[0]) / sxp, zm - (REF_MOLE[1] - REF_MOUTH_Y) / szp) if REF else (-0.0345, zm + 0.0045)      # the mole sits where it does in the photo (viewer-left of centre, below the lip)
+    mole_e = 0.0115 + (REF_MOLE[1] - (REF_MOUTH_Y + 33.0)) / 2172.0 if REF else 0.0
+    mx, mz = (-(REF_MID - REF_MOLE[0]) / (sxp + (2430.0 - sxp) * float(smoothstep(0.034, 0.012, mole_e))), zm - mole_e) if REF else (-0.0345, zm + 0.0045)      # the mole sits where it does in the photo (viewer-left of centre, below the lip)
     mole = ishead * (P_[:, 1] < -0.09) * smoothstep(0.0021, 0.0011, np.hypot(P_[:, 0] - mx, P_[:, 2] - mz))
     col = col * (1 - 0.9 * mole[:, None]) + srgb2lin(rgb('#2A170F')) * 0.9 * mole[:, None]
     # inside of the mouth bag
-    bag = ishead & (P_[:, 1] > -0.135) & (P_[:, 1] < -0.06) & (np.abs(P_[:, 2] - zm) < 0.03) & (np.abs(P_[:, 0]) < 0.02) & (N_[:, 1] > -0.15)
+    bag = ishead & (P_[:, 1] > -0.135) & (P_[:, 1] < -0.06) & (np.abs(P_[:, 2] - zm) < 0.011) & (np.abs(P_[:, 0]) < 0.02) & (N_[:, 1] > -0.15)
     col[bag] = srgb2lin(rgb('#3A1214'))
     # eyes, lash line, brows
     eye = np.zeros(len(P_), bool)
