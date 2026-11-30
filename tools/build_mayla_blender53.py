@@ -1215,10 +1215,43 @@ def height_to_normal(h, strength):
 def uv_grid(size):
     v, u = np.mgrid[0:size, 0:size] / size; return u, v
 
+# ---- reference face: the client's photo is projected (front view, mirrored from its clear half) onto the face area of the skin texture
+REF_MID, REF_EYE, REF_MOUTH_Y, REF_MOLE = 745.0, (676.7, 329.0), 462.0, (715.7, 522.0)     # pixel landmarks measured on ref/layla_ref.jpg (1552x1328)
+
+def box_blur(a, r):
+    k = 2 * r + 1; p = np.pad(a, ((r + 1, r), (r + 1, r)) + ((0, 0),) * (a.ndim - 2), mode='edge')
+    c = np.cumsum(np.cumsum(p, 0), 1)
+    return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
+
+def prep_ref():
+    path = arg('--ref', '')
+    if not path or not os.path.exists(path): log('no reference photo, procedural face'); return None
+    img = bpy.data.images.load(path); W, H = img.size
+    a = srgb2lin(np.array(img.pixels[:], np.float32).reshape(H, W, 4)[::-1, :, :3]).astype(np.float32)
+    # remove the beauty mark (it is repainted once, procedurally): fill with the median of a ring of skin around it
+    mx, my = int(REF_MOLE[0]), int(REF_MOLE[1]); yy, xx = np.mgrid[my - 24:my + 25, mx - 24:mx + 25]; rr = np.hypot(xx - mx, yy - my)
+    ring = a[yy[(rr > 15) & (rr < 22)], xx[(rr > 15) & (rr < 22)]]; fill = np.median(ring, 0)
+    wgt = smoothstep(14.0, 8.0, rr)[..., None]; a[my - 24:my + 25, mx - 24:mx + 25] = a[my - 24:my + 25, mx - 24:mx + 25] * (1 - wgt) + fill * wgt
+    # flatten the photo's studio lighting (low-frequency luminance) so the skin works under our own lights; features keep their contrast
+    y0, y1, x0, x1 = 200, 640, 560, 900; c = a[y0:y1, x0:x1]; lum = c @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    skin = ((c[..., 0] > 0.10) & (c[..., 0] > c[..., 2] * 1.2)).astype(np.float32)
+    lb = box_blur(lum * skin, 36) / np.maximum(box_blur(skin, 36), 1e-3); lm = float(np.median(lum[skin > 0.5]))
+    k = np.clip(lb / lm, 0.55, 1.6) ** 0.65
+    a[y0:y1, x0:x1] = c / k[..., None]
+    patch = a[350:420, 650:700].reshape(-1, 3); tone = np.median(patch, 0)
+    log('reference photo ready, skin tone', np.round(lin2srgb(tone) * 255).astype(int).tolist())
+    return {'img': a, 'tone': tone}
+
+def sample_ref(a, u, v):
+    H, W = a.shape[:2]; u = np.clip(u, 0, W - 1.001); v = np.clip(v, 0, H - 1.001)
+    x0 = np.floor(u).astype(int); y0 = np.floor(v).astype(int); fx = (u - x0)[:, None]; fy = (v - y0)[:, None]
+    return (a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x0 + 1] * fx * (1 - fy) + a[y0 + 1, x0] * (1 - fx) * fy + a[y0 + 1, x0 + 1] * fx * fy)
+
 def tex_skin(head, body, L, size=2048):
     pos, nrm, oid, fid = raster([head, body], size); mask = oid >= 0
     P_ = pos.reshape(-1, 3); N_ = nrm.reshape(-1, 3)
-    base = srgb2lin(rgb('#BC8561'))     # warm wheatish medium skin (matches the concept art)
+    REF = prep_ref()
+    base = REF['tone'] if REF else srgb2lin(rgb('#BC8561'))     # the photo's own skin tone (or the warm wheatish concept tone)
     n1 = fbm3(P_, 40, 4, 1); n2 = fbm3(P_, 220, 2, 2)
     col = np.tile(base, (len(P_), 1)) * (0.93 + 0.12 * n1[:, None]) * (0.97 + 0.05 * n2[:, None])
     rough = 0.52 + 0.08 * (n2 - 0.5)
@@ -1232,7 +1265,10 @@ def tex_skin(head, body, L, size=2048):
         g2 = np.exp(-np.sum((P_ - fpt(sx * 0.030, -0.120, 1.545, L)) ** 2, 1) / (2 * 0.011 ** 2)) * ishead
         col = col * (1 - 0.12 * g2[:, None]) + srgb2lin(rgb('#8A5A40')) * 0.12 * g2[:, None]
     # lips
-    xs, zc = MOUTH['xs'], MOUTH['zc']; zm_x = np.interp(P_[:, 0], xs, zc); zm = zc[len(zc) // 2]
+    xs, zc = MOUTH['xs'], MOUTH['zc']
+    # the per-column crease sampled from the mesh is noisy (that is what drew a wavy lip line): fit a smooth curve for painting only
+    zfit = np.polyval(np.polyfit(xs, zc, 4), xs)
+    zm_x = np.interp(P_[:, 0], xs, zfit); zm = zfit[len(zfit) // 2]
     hz = np.where(P_[:, 2] > zm_x, 0.0085 - 0.0015 * np.cos(np.clip(P_[:, 0] / 0.006, -3.14, 3.14)) * (np.abs(P_[:, 0]) < 0.019), 0.0115)
     ell = (P_[:, 0] / 0.0255) ** 2 + ((P_[:, 2] - zm_x) / hz) ** 2
     lipm = smoothstep(1.05, 0.75, ell) * (P_[:, 1] < -0.115) * ishead
@@ -1244,8 +1280,19 @@ def tex_skin(head, body, L, size=2048):
     rough = rough * (1 - lipm) + 0.28 * lipm
     inner = ((P_[:, 2] > zm_x - 0.0006) & (P_[:, 2] < zm_x + 0.0012) & (np.abs(P_[:, 0]) < 0.0225) & (P_[:, 1] < -0.13)) * ishead
     col[inner > 0] = col[inner > 0] * 0.35 + srgb2lin(rgb('#5A2228')) * 0.65
+    if REF:     # the real face: skin, brows, lips, philtrum, chin from the photo; the eyeballs and lid lines stay procedural (they must catch light)
+        ex = abs(E[0][0]); ez = E[0][2]; sxp = (REF_MID - REF_EYE[0]) / ex; szp = (REF_MOUTH_Y - REF_EYE[1]) / (ez - zm)
+        u = REF_MID - np.abs(P_[:, 0]) * sxp; v = REF_MOUTH_Y - (P_[:, 2] - zm) * szp
+        vtop = 262.0 + np.clip((u - 690.0) * 0.72, 0, 60) + 6.0      # the photo has the hat brim shadow falling diagonally across its forehead: stay below that edge
+        w = smoothstep(0.052, 0.040, np.abs(P_[:, 0])) * smoothstep(vtop - 8.0, vtop + 8.0, v) * smoothstep(532.0, 508.0, v) * smoothstep(-0.2, -0.45, N_[:, 1]) * (P_[:, 1] < -0.06) * ishead
+        for e_ in E: w = w * smoothstep(0.0195, 0.027, np.linalg.norm(P_ - e_, axis=1))
+        pc = sample_ref(REF['img'], u, v)
+        pc = pc * np.array([0.93, 0.90, 0.86], np.float32)      # a little deeper and warmer, to sit in our lighting
+        col = col * (1 - w[:, None]) + pc * w[:, None]
+        rough = rough * (1 - 0.5 * w) + 0.5 * 0.5 * w
+        log('reference face applied: px/m', round(sxp), round(szp), 'texels', int((w > 0.5).sum()))
     # beauty mark beside the mouth (character's right cheek), as in the concept art
-    mx, mz = -0.0345, zm + 0.0045
+    mx, mz = (-(REF_MID - REF_MOLE[0]) / sxp, zm - (REF_MOLE[1] - REF_MOUTH_Y) / szp) if REF else (-0.0345, zm + 0.0045)      # the mole sits where it does in the photo (viewer-left of centre, below the lip)
     mole = ishead * (P_[:, 1] < -0.09) * smoothstep(0.0021, 0.0011, np.hypot(P_[:, 0] - mx, P_[:, 2] - mz))
     col = col * (1 - 0.9 * mole[:, None]) + srgb2lin(rgb('#2A170F')) * 0.9 * mole[:, None]
     # inside of the mouth bag
@@ -1280,10 +1327,12 @@ def tex_skin(head, body, L, size=2048):
         bz = e[2] + 0.0128 + 0.0082 * np.sin(t * math.pi * 0.85) - 0.0022 * t
         th = 0.0049 * (1 - t) + 0.0020 * t + 0.0008
         db = np.abs(P_[:, 2] - bz)
-        strokes = 0.84 + 0.16 * np.sin(P_[:, 0] * 2600 * sx + P_[:, 2] * 900)
-        brow = ishead & (sx * P_[:, 0] > 0.014) & (sx * P_[:, 0] < 0.060) & (P_[:, 1] < -0.07) & (db < th)
-        bw = smoothstep(th, th * 0.5, db) * strokes * brow
-        col = col * (1 - bw[:, None] * 0.9) + srgb2lin(rgb('#17100C')) * bw[:, None] * 0.9
+        # soft, feathered brow: wide smooth falloff + fine low-contrast hair grain (no hard hatch lines), thinning toward the tail and the inner edge
+        grain = 0.88 + 0.12 * fbm3(P_ * np.array([1, 1, 1]), 1400, 2, 5)
+        taper = smoothstep(0.0, 0.18, t) * smoothstep(1.02, 0.80, t) * 0.35 + 0.65
+        brow = ishead & (sx * P_[:, 0] > 0.012) & (sx * P_[:, 0] < 0.062) & (P_[:, 1] < -0.07) & (db < th * 1.5)
+        bw = smoothstep(th * 1.15, th * 0.15, db) * grain * taper * brow * (0.0 if REF else 1.0)      # the photo supplies the brows when a reference is given
+        col = col * (1 - bw[:, None] * 0.93) + srgb2lin(rgb('#1E130D')) * bw[:, None] * 0.93
         rough = rough * (1 - bw) + 0.7 * bw
     # finger nails: slightly lighter, glossier at fingertips (body object)
     col = col.reshape(size, size, 3); rough = rough.reshape(size, size)

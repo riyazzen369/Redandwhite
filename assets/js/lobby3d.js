@@ -256,7 +256,7 @@ async function start() {
   }
   let gm = null, glbState = 'loading';
   async function loadGlbMayla() {
-    const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(base + 'assets/models/mayla.glb?v=7', res, undefined, rej));
+    const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(base + 'assets/models/mayla.glb?v=8', res, undefined, rej));
     const root = gltf.scene, holder = new THREE.Group(); holder.add(root); root.scale.setScalar(MAYLA_H / 1.7);
     const ROUGH = { M_Skin: 0.55, M_Dress: 0.75, M_Hair: 0.55, M_Accessories: 0.7, M_Legwear: 0.4 };    // the packed metal/rough map exports too shiny: use clean matte values
     root.traverse((o) => {
@@ -280,6 +280,47 @@ async function start() {
       if (nf) { nf.reset().fadeIn(0.2).play(); } if (pf && pf !== nf) pf.fadeOut(0.2);
       g.cur = name; g.curFace = nf ? name + '_face' : null;
     };
+    /* ---- the life layer: small procedural movements added on top of the baked clips, so she never freezes into a mannequin ----
+       breathing, a slow weight shift, a wandering head, natural random blinks (sometimes double), and while she speaks: lip movement in syllables, head nods and brow raises */
+    const lifeBones = new Set(), qa_ = new THREE.Quaternion(), qb_ = new THREE.Quaternion(), eu_ = new THREE.Euler();
+    const bone = (n) => root.getObjectByName('mixamorig' + n);
+    const B = { sp: bone('Spine'), sp1: bone('Spine1'), sp2: bone('Spine2'), hips: bone('Hips'), lsh: bone('LeftShoulder'), rsh: bone('RightShoulder'), rf: bone('RightForeArm'), hair: ['Hair1', 'Hair2', 'Hair3'].map(bone) };
+    // every offset is remembered and taken off again before the next mixer update, so nothing can pile up on bones the current clip does not key
+    const rot = (b, x, y, z) => { if (!b) return; eu_.set(x, y, z, 'XYZ'); const d = b.userData.dq || (b.userData.dq = new THREE.Quaternion()); d.setFromEuler(eu_); b.quaternion.multiply(d); b.userData.hasDq = true; lifeBones.add(b); };
+    const unlife = () => { lifeBones.forEach((b) => { if (b.userData.hasDq) { qa_.copy(b.userData.dq).invert(); b.quaternion.multiply(qa_); b.userData.hasDq = false; } }); };
+    let headMesh = null; root.traverse((o) => { if (o.isSkinnedMesh && o.morphTargetDictionary && o.morphTargetDictionary.blink !== undefined) headMesh = o; });
+    const MI = headMesh ? headMesh.morphTargetDictionary : null, inf = headMesh ? headMesh.morphTargetInfluences : null;
+    const life = { talk: 0, nextBlink: 1.2, blink: -1, dbl: false, syl: 0, sylT: 0, mouth: 0, nod: 0, nodT: 0, brow: 0, browT: 0, seed: Math.random() * 100 };
+    const NOLIFE = /[?&]nolife/.test(location.search);       // debug flag: ?nolife=1 switches the life layer off
+    const lifeLayer = (dt, t, spd) => {
+      if (NOLIFE) return { nod: 0, wx: 0, wy: 0 };
+      life.talk += ((sayOn ? 1 : 0) - life.talk) * Math.min(1, dt * 5);
+      const br = Math.sin(t * 1.55), sw = Math.sin(t * 0.52 + life.seed), sw2 = Math.sin(t * 0.83 + 1.3 + life.seed);
+      rot(B.sp2, 0.011 * br, 0, 0.004 * sw2); rot(B.sp1, 0.006 * br, 0.005 * sw, -0.008 * sw); rot(B.sp, 0, 0, 0.004 * sw);
+      rot(B.hips, 0, 0.006 * sw2, 0.012 * sw);                                                         // slow weight shift on the board
+      rot(B.lsh, 0, 0, 0.014 * br); rot(B.rsh, 0, 0, -0.014 * br);                                      // shoulders rise with the breath
+      B.hair.forEach((h, i) => rot(h, -spd * 0.6 * (i + 1) * 0.35 + 0.018 * Math.sin(t * 1.2 + i), 0.02 * Math.sin(t * 0.9 + i * 1.7), 0));   // hair sways and trails when she glides
+      if (B.rf) rot(B.rf, 0.07 * life.talk * Math.sin(t * 2.3), 0, 0.04 * life.talk * Math.sin(t * 1.7));      // a light conversational gesture
+      // speech: a syllable generator (short vowels, small pauses between words)
+      if (life.talk > 0.05) {
+        life.sylT -= dt;
+        if (life.sylT <= 0) { const pause = Math.random() < 0.16; life.syl = pause ? 0 : 0.3 + Math.random() * 0.5; life.sylT = pause ? 0.14 + Math.random() * 0.12 : 0.09 + Math.random() * 0.1; if (!pause && Math.random() < 0.12) { life.nod = 1; } if (Math.random() < 0.05) life.brow = 1; }
+      } else life.syl = 0;
+      life.mouth += (life.syl * life.talk - life.mouth) * Math.min(1, dt * 22);
+      life.nod += (0 - life.nod) * Math.min(1, dt * 4); life.brow += (0 - life.brow) * Math.min(1, dt * 3);
+      // blink: every 2.5-6 s, one in five is a double blink
+      life.nextBlink -= dt;
+      if (life.nextBlink <= 0 && life.blink < 0) { life.blink = 0; life.dbl = Math.random() < 0.2; life.nextBlink = 2.5 + Math.random() * 3.5; }
+      let bl = 0;
+      if (life.blink >= 0) { life.blink += dt; const k = life.blink / 0.17; bl = k < 0.4 ? k / 0.4 : Math.max(0, 1 - (k - 0.4) / 0.6); if (k >= 1) { if (life.dbl) { life.dbl = false; life.blink = 0; } else life.blink = -1; } }
+      if (inf) {
+        inf[MI.blink] = Math.max(inf[MI.blink], bl);
+        if (MI.mouthOpen !== undefined) inf[MI.mouthOpen] = Math.max(inf[MI.mouthOpen] * 0.6, Math.min(0.62, life.mouth));
+        if (MI.browUp !== undefined) inf[MI.browUp] = Math.max(inf[MI.browUp], 0.5 * life.brow * life.talk);
+        if (MI.smile !== undefined) inf[MI.smile] = Math.max(inf[MI.smile], 0.22 + 0.1 * Math.sin(t * 0.4));          // a soft, living half-smile
+      }
+      return { nod: life.nod * 0.05 * life.talk, wx: 0.022 * Math.sin(t * 0.71 + life.seed) + 0.011 * Math.sin(t * 1.93), wy: 0.03 * Math.sin(t * 0.47 + 2 + life.seed) + 0.012 * Math.sin(t * 1.3) };
+    };
     g.step = (dt, spd) => {
       let want = 'Idle';
       g.sp = (g.sp || 0) + (spd - (g.sp || 0)) * Math.min(1, dt * 7);            // smoothed ground speed (per-frame speed is noisy while scrolling)
@@ -287,7 +328,7 @@ async function start() {
       else if (seq.phase === 'tablet' || seq.phase === 'pop') want = 'TabletShow';
       else if (sayOn || (review.on && performance.now() < review.pauseUntil)) want = 'Talk';
       g.play(want);
-      mixer.update(dt);
+      unlife(); mixer.update(dt); const lf = lifeLayer(dt, clock, g.sp || 0);
       const yawT = (tour.on && tour.yaw != null) ? tour.yaw : (M.side === 'back' ? Math.PI : 0); let d = yawT - g.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       g.yaw += d * (1 - Math.exp(-dt * 4)); ride.rotation.y = g.yaw;
       ride.position.set(0, FLOORY, -M.z);
@@ -303,7 +344,7 @@ async function start() {
         ride.updateMatrixWorld(true); const lc = holder.worldToLocal(camera.position.clone()); const a = Math.atan2(lc.x, lc.z);
         const tgt = (M.side !== 'back' && Math.abs(a) < 1.9) ? clamp(a, -0.56, 0.56) : 0;
         g.look += (tgt - g.look) * Math.min(1, dt * 4);
-        g.headB.rotateY(g.look * 0.62); g.neckB.rotateY(g.look * 0.38);
+        rot(g.headB, lf.nod + lf.wx, g.look * 0.62 + lf.wy, 0); rot(g.neckB, 0, g.look * 0.38, 0);
       }
     };
     return g;
