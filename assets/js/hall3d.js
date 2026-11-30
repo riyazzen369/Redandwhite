@@ -245,7 +245,7 @@ export async function buildHall(T, o) {
   const lamp = new T.PointLight(0xffe2c0, 1.5, 1.6, 1.6); group.add(lamp);
 
   /* ---------- planar mirror for the floor ---------- */
-  const mirror = { on: true, scale: 0.5 };
+  const mirror = { on: true, scale: 0.5, every: 1, _n: 0, ready: false };
   const rt = new T.WebGLRenderTarget(16, 16, { samples: 0 }); rt.texture.colorSpace = SRGB; floorMat.uniforms.uMirror.value = rt.texture;
   const mcam = new T.PerspectiveCamera(); mcam.matrixWorldAutoUpdate = false;
   const REF = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * FY, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -255,6 +255,8 @@ export async function buildHall(T, o) {
   mirror.render = (renderer, scene, camera) => {
     if (!mirror.on) { floorMat.uniforms.uMix.value = 0.55; return; }
     floorMat.uniforms.uMix.value = 1;
+    if (mirror.every > 1 && mirror.ready && (++mirror._n % mirror.every) !== 0) return;      // in-between frames reuse the last reflection (its matrix stays with it)
+    mirror.ready = true;
     mcam.projectionMatrix.copy(camera.projectionMatrix); mcam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     mcam.matrixWorld.multiplyMatrices(REF, camera.matrixWorld); mcam.matrixWorldInverse.copy(mcam.matrixWorld).invert();
     floorMat.uniforms.uTexMat.value.multiplyMatrices(bias, mcam.projectionMatrix).multiply(mcam.matrixWorldInverse);

@@ -68,7 +68,7 @@ async function start() {
   renderer.setClearColor(0xfbf6ec);
   const loader = new THREE.TextureLoader();
   const load = (u) => new Promise((res, rej) => loader.load(u, res, undefined, rej));
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const aniso = Math.min(innerWidth < 700 ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   // nothing blocks the start: the flat render and the photo guide are only fetched if they are needed (fallbacks), everything else streams in behind the scene
   const wantPlate = /[?&]plate=1/.test(location.search);
   const plate = wantPlate ? loader.load(base + 'assets/img/lobby-far.jpg?v=4') : new THREE.Texture();
@@ -399,7 +399,18 @@ async function start() {
   let pos = -0.45, target = 0, fling = 0, auto = false, keyDir = 0;     // continuous walk along the hall
   let dragYaw = 0, gyroYaw = 0, gyroYawT = 0, gyroPitch = 0, gyroPitchT = 0, gyroOn = false;
   let parX = 0, parY = 0, tgtX = 0, tgtY = 0, speed = 0;
-  let qAvg = 0.016, qN = 0;
+  let qAvg = 0.016, qN = 0, qTier = -1, qDegraded = false;
+  const isPhone = () => W_ < 700 || W_ < H_;
+  const DPR_TIERS = { phone: [1.5, 1.25, 1.1, 1.0], desk: [2, 1.5, 1.25, 1.0] };
+  const dprFor = () => Math.min(window.devicePixelRatio || 1, (isPhone() ? DPR_TIERS.phone : DPR_TIERS.desk)[Math.max(0, qTier)]);
+  // adaptive quality: 0 = best, 1 = reflection every 2nd frame, 2 = + lower resolution, 3 = no reflection, lowest resolution. Phones start at 1 and move up if they are fast.
+  function applyTier(t) {
+    qTier = clamp(t, 0, 3);
+    if (hall) { hall.mirror.every = qTier >= 1 ? 2 : 1; hall.mirror.on = qTier < 3; }
+    renderer.setPixelRatio(dprFor()); renderer.setSize(W_, H_, false);
+    if (hall) hall.mirror.size(renderer.domElement.width, renderer.domElement.height);
+    qAvg = 0.02; qN = 0;
+  }
   let W_ = 0, H_ = 0, moved = 0, cur = -1, running = false, last = 0, scrubbing = false, tweens = [], clock = 0;
 
   const tween = (get, set, to, dur, delay = 0) => {
@@ -412,7 +423,8 @@ async function start() {
   const HFOV = 2 * Math.atan((W / 2) / F), VFOV = 2 * Math.atan((H / 2) / F), IMG_ASPECT = W / H;
   function resize() {
     W_ = lobby.clientWidth; H_ = lobby.clientHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, W_ < 700 ? 1.5 : 2)); renderer.setSize(W_, H_, false);
+    if (qTier < 0) { qTier = isPhone() ? 1 : 0; if (hall) { hall.mirror.every = qTier >= 1 ? 2 : 1; } }
+    renderer.setPixelRatio(dprFor()); renderer.setSize(W_, H_, false);
     if (hall) { hall.mirror.scale = W_ < 700 ? 0.4 : 0.5; hall.mirror.size(renderer.domElement.width, renderer.domElement.height); }      // phones: a lighter floor mirror keeps the glide smooth
     const a = W_ / H_; camera.aspect = a; lobby.classList.toggle('portrait', a < 1.05);
     // ultra-wide render: fit the width on wide screens, the height on mid screens, and in portrait show ~26 degrees of the hall (cream above and below)
@@ -621,7 +633,7 @@ async function start() {
   // Layla's welcome film (the studio's own clip): a full-screen player that loads only when asked for
   const film = $('film'), filmv = $('filmv'), filmBtn = $('pop-film');
   if (film) document.body.appendChild(film);      // page level, above the header
-  function openFilm() { if (!film) return; hidePop(); film.hidden = false; if (!filmv.src) filmv.src = base + 'assets/media/layla-welcome.mp4?v=1'; filmv.currentTime = 0; const p = filmv.play(); if (p && p.catch) p.catch(() => {}); }
+  function openFilm() { if (!film) return; hidePop(); film.hidden = false; if (!filmv.getAttribute('poster')) filmv.setAttribute('poster', base + 'assets/img/layla-film-poster.jpg'); if (!filmv.src) filmv.src = base + 'assets/media/layla-welcome.mp4?v=1'; filmv.currentTime = 0; const p = filmv.play(); if (p && p.catch) p.catch(() => {}); }
   function closeFilm() { if (!film || film.hidden) return; filmv.pause(); film.hidden = true; showPop(pop.dataset.mode || 'start'); }
   if (filmBtn) filmBtn.addEventListener('click', openFilm);
   if ($('film-x')) $('film-x').addEventListener('click', closeFilm);
@@ -635,7 +647,13 @@ async function start() {
   function frame(now) {
     if (document.body.classList.contains('player-open')) { running = false; return; }
     const dt = clamp((now - last) / 1000 || 0.016, 0.001, 0.05); last = now; clock += dt;
-    if (hall && hall.mirror.on) { qAvg += (dt - qAvg) * 0.04; if (++qN > 150 && qAvg > 0.034) { hall.mirror.on = false; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); renderer.setSize(W_, H_, false); } }
+    if (hall && seq.phase !== 'doors') {          // watch the real frame time and keep the experience smooth
+      qAvg += (dt - qAvg) * 0.05; qN++;
+      if (qN > 40 && qN % 20 === 0) {
+        if (qAvg > 0.030 && qTier < 3) { qDegraded = true; applyTier(qTier + 1); }
+        else if (!qDegraded && qAvg < 0.0175 && qN > 150 && qTier > 0) applyTier(qTier - 1);      // a fast phone earns the full-quality reflection
+      }
+    }
     let busy = false;
 
     tweens = tweens.filter((t) => {
@@ -840,8 +858,10 @@ async function start() {
   if (start0) { seq.phase = 'free'; M.z = clamp(start0 + lead(), lead(), 4.55); M.side = M.fromSide = start0 > ZMAX - 0.12 ? 'front' : 'back'; M.pivot = 1; }
   M.lastZ = M.z; setSide(M.side); setSide._cur = M.side; placeMayla(0.016, 0); render();
   // the hall is on screen: lift the loader now. Layla's 3D model streams in behind it (preloaded by the page head); if it fails, the photo guide steps in.
+  const needPlate = () => document.querySelectorAll('img[data-src]').forEach((i) => { i.src = i.dataset.src; });
+  if (!hall || wantPlate) needPlate();
   if (/[?&]puppet=1/.test(location.search) || wantPlate) { glbState = 'failed'; loadPuppet(); }
-  else (/[?&]model=photo/.test(location.search) ? loadPhotoLayla().catch((e) => { console.warn('photo Layla unavailable, trying the 3D model', e); return loadGlbMayla(); }) : loadGlbMayla()).then((g) => { gm = g; glbState = 'ready'; wake(); }).catch((e) => { console.warn('3D Layla unavailable, using the photo guide', e); glbState = 'failed'; loadPuppet(); wake(); });
+  else (/[?&]model=photo/.test(location.search) ? loadPhotoLayla().catch((e) => { console.warn('photo Layla unavailable, trying the 3D model', e); return loadGlbMayla(); }) : loadGlbMayla()).then(async (g) => { try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {} gm = g; glbState = 'ready'; wake(); }).catch((e) => { console.warn('3D Layla unavailable, using the photo guide', e); glbState = 'failed'; loadPuppet(); wake(); });
   const ld = $('loader'); ld.classList.add('done'); setTimeout(() => ld.remove(), 450);
   // the shop's glass doors slide open straight away
   const gd = $('glassdoor');
@@ -854,5 +874,5 @@ async function start() {
     setTimeout(() => { if (gd && gd.parentNode) gd.remove(); }, 1300);
   }
   wake();
-  window.RWLobby = { get gm() { return gm; }, walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
+  window.RWLobby = { get gm() { return gm; }, get renderer() { return renderer; }, get scene() { return scene; }, get tier() { return qTier; }, walkTo, getPos: () => pos, setGyro, getLook: () => ({ yaw: dragYaw + gyroYaw, parX }), mayla: M, seq, review, showPop, sayNow, startReview, endIntro };   // handy for debugging
 }
