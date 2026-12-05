@@ -12,7 +12,7 @@
    easing and inertia. Looking around: drag sideways, arrow left/right, mouse parallax and, on phones, the gyroscope
    (DeviceOrientation; iOS asks permission through the "Tilt to look" button). If WebGL or this module fails, lobby.js takes over. */
 import * as THREE from '../vendor/three.module.min.js';
-import { buildHall } from './hall3d.js?v=3';
+import { buildHall } from './hall3d.js?v=4';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.js';
 

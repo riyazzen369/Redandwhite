@@ -3,6 +3,7 @@
    a crimson velvet ceiling with glowing laser lines and cove lights, six deep velvet portal frames that really stand in the hall
    (thick slabs, recessed pictures, glowing inner edges, floor labels, contact shadows), window light shafts and floating dust.
    Units: the hall is 1.0 wide (x -0.5..0.5), 6 long (z 0 to -6), floor at FLOORY, ceiling at CEILY (1 unit is about 10 m). */
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export async function buildHall(T, o) {
   const { FLOORY: FY, ZEND: ZE, base, aniso, projects } = o;
   const HW = 0.5, CY = ZE * 194 / (12 * 258), Z0 = 0.9, LEN = Z0 + ZE, WH = CY - FY;
@@ -276,5 +277,25 @@ export async function buildHall(T, o) {
     group.updateMatrixWorld();
   }
   frames.forEach((f) => { f.world = () => f.local.map((c) => f.group.localToWorld(tmpV.set(c[0], c[1], c[2]).clone())); });
+  /* ---------- fewer draw calls: static pieces that share a material (laser strips, glows, frame slabs...) become one mesh each.
+     Phones are limited by draw calls, not triangles: this takes the hall from ~250 to ~60 draws per pass (and the floor reflection renders the scene a second time). ?nomerge=1 switches it off. ---------- */
+  if (!/[?&]nomerge=1/.test(location.search)) {
+    try {
+      group.updateMatrixWorld(true);
+      const inv = new T.Matrix4().copy(group.matrixWorld).invert(), buckets = new Map(), skip = new Set([floor]);
+      group.traverse((m) => {
+        if (!m.isMesh || m.isSkinnedMesh || skip.has(m) || m.children.length || Array.isArray(m.material) || !m.geometry || !m.geometry.index || !m.visible) return;
+        const k = m.material.uuid + '|' + m.renderOrder;
+        let b = buckets.get(k); if (!b) { b = []; buckets.set(k, b); } b.push(m);
+      });
+      buckets.forEach((list) => {
+        if (list.length < 2) return;
+        const geos = list.map((m) => { const g = m.geometry.clone(); g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld)); return g; });
+        const mg = mergeGeometries(geos, false); if (!mg) return;
+        const nm = new T.Mesh(mg, list[0].material); nm.renderOrder = list[0].renderOrder; nm.frustumCulled = false;
+        group.add(nm); list.forEach((m) => { m.parent.remove(m); m.geometry.dispose(); });
+      });
+    } catch (e) { console.warn('hall merge skipped', e); }
+  }
   return { group, frames, floor, mirror, update, hemi, sun };
 }
